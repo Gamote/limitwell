@@ -1,0 +1,93 @@
+{
+  "name": "limitwell",
+  "version": "0.0.0",
+  "description": "Rate limits, failed attempts and open requests for each caller, decided together, in memory, Redis or a store of your own.",
+  "keywords": [
+    "rate-limit",
+    "rate-limiter",
+    "rate-limiting",
+    "ratelimit",
+    "throttle",
+    "concurrency",
+    "concurrency-limit",
+    "redis",
+    "valkey",
+    "brute-force",
+    "typescript",
+    "fastify"
+  ],
+  "homepage": "https://github.com/Gamote/limitwell#readme",
+  "bugs": {
+    "url": "https://github.com/Gamote/limitwell/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gamote/limitwell.git",
+    "directory": "packages/limitwell"
+  },
+  "license": "MIT",
+  "author": "David Gamote",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./adapter": {
+      "types": "./src/adapter.ts",
+      "development": "./src/adapter.ts",
+      "default": "./dist/adapter.js"
+    },
+    "./store": {
+      "types": "./src/store.ts",
+      "development": "./src/store.ts",
+      "default": "./dist/store.js"
+    },
+    "./store-suite": {
+      "types": "./src/store-suite.ts",
+      "development": "./src/store-suite.ts",
+      "default": "./dist/store-suite.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./adapter": {
+        "types": "./dist/adapter.d.ts",
+        "default": "./dist/adapter.js"
+      },
+      "./store": {
+        "types": "./dist/store.d.ts",
+        "default": "./dist/store.js"
+      },
+      "./store-suite": {
+        "types": "./dist/store-suite.d.ts",
+        "default": "./dist/store-suite.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && rolldown -c ../../rolldown.config.ts",
+    "prepack": "pnpm build",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
