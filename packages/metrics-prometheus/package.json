@@ -1,0 +1,69 @@
+{
+  "name": "@limitwell/metrics-prometheus",
+  "version": "0.0.0",
+  "description": "Prometheus metrics for Limitwell: what each limit decides, how long requests wait, and what is open now.",
+  "keywords": [
+    "prometheus",
+    "metrics",
+    "monitoring",
+    "rate-limit",
+    "rate-limiter",
+    "rate-limiting",
+    "concurrency",
+    "limitwell",
+    "typescript"
+  ],
+  "homepage": "https://github.com/Gamote/limitwell#readme",
+  "bugs": {
+    "url": "https://github.com/Gamote/limitwell/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gamote/limitwell.git",
+    "directory": "packages/metrics-prometheus"
+  },
+  "license": "MIT",
+  "author": "David Gamote",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && rolldown -c ../../rolldown.config.ts",
+    "prepack": "pnpm build",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@prometheus-io/client": "^0.16.1",
+    "limitwell": "workspace:^"
+  },
+  "devDependencies": {
+    "@prometheus-io/client": "catalog:",
+    "@types/node": "catalog:",
+    "limitwell": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
