@@ -1,0 +1,47 @@
+import { NoticeCode } from "limitwell";
+import type { Adapter } from "limitwell/adapter";
+import type { Callers } from "../callers/callers.js";
+
+const TOLD_AFTER_MS = 600_000;
+
+const unused = new WeakMap<Adapter, UnusedLimits>();
+
+/** All apps with the same limits share one, since a limit may be there for only one of them. */
+export function findUnusedLimits(adapter: Adapter): UnusedLimits {
+  const found = unused.get(adapter) ?? new UnusedLimits(adapter);
+  unused.set(adapter, found);
+  return found;
+}
+
+/** Finds the limits that protect nothing: no route has them, and the app doesn't ask them by itself. */
+class UnusedLimits {
+  readonly #adapter: Adapter;
+  readonly #named = new Set<string>();
+  #timer: NodeJS.Timeout | undefined;
+
+  constructor(adapter: Adapter) {
+    this.#adapter = adapter;
+  }
+
+  /** A route has these, or all routes together. */
+  addNamed(callers: Callers): void {
+    for (const limit of Object.keys(callers)) this.#named.add(limit);
+  }
+
+  /** Once an app is ready. */
+  tellLater(): void {
+    this.#timer ??= setTimeout(() => this.#tell(), TOLD_AFTER_MS).unref();
+  }
+
+  #tell(): void {
+    const adapter = this.#adapter;
+    for (const limit of adapter.kinds.keys())
+      if (!this.#named.has(limit) && !adapter.wasAsked(limit))
+        adapter.notice({
+          code: NoticeCode.NOT_USED,
+          limit,
+          message:
+            "it protects nothing: ten minutes after the start no route has it, and nobody has asked it. Add it to a route, or remove it",
+        });
+  }
+}
