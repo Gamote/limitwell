@@ -1,0 +1,23 @@
+{
+  "name": "@limitwell/http",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What the packages for web frameworks share. It is built into each of them.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "limitwell": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "limitwell": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
