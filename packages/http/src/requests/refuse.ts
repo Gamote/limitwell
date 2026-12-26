@@ -1,0 +1,41 @@
+import { NoticeCode, type Refused } from "limitwell";
+import type { Adapter } from "limitwell/adapter";
+import { describeProblem, describeRefusal } from "../refusals/refusal.js";
+import { STATUS_CODES } from "../refusals/status-codes.js";
+import type { Surroundings } from "./surroundings.js";
+
+/** Answers with a refusal: the one of the app, or else ours, since without any answer the request would hang for ever. */
+export async function refuse(
+  { limiter, request, reply, exchange }: Surroundings,
+  refused: Refused,
+): Promise<void> {
+  const { adapter, options, framework } = limiter;
+  exchange.closeRefusedUpgrade();
+  if (options.refuse !== undefined) {
+    const hasAnswered = exchange.watchAnswers();
+    const given = await options.refuse(refused, request, reply);
+    if (hasAnswered() || exchange.isTakenOver) return;
+    if (given !== undefined)
+      adapter.notice({
+        code: NoticeCode.NOT_USED,
+        message:
+          "`refuse` returned an answer and didn't send it, so callers get the default one. Write reply.send(...) in it",
+      });
+  }
+  const answer = describeRefusal(refused, findRefusing(adapter, refused.limit));
+  const { status, retryAfter, sentence, about } = answer;
+  if (retryAfter !== undefined) framework.setHeader(reply, "retry-after", retryAfter);
+  const [type, body] = options.usesProblemDetails
+    ? ["application/problem+json", describeProblem(answer)]
+    : [
+        "application/json; charset=utf-8",
+        { statusCode: status, error: STATUS_CODES[status], message: sentence, ...about },
+      ];
+  framework.send(reply, { status, type, body: JSON.stringify(body) });
+}
+
+function findRefusing(adapter: Adapter, limit: string | undefined) {
+  if (limit === undefined) return undefined;
+  const kind = adapter.kinds.get(limit);
+  return kind && { kind, countsUnit: adapter.unit(limit) !== undefined };
+}

@@ -1,0 +1,261 @@
+import type { Readable } from "node:stream";
+import { type Allowed, type Held, Reason, type Refused } from "limitwell";
+import type { ForHeaders } from "limitwell/adapter";
+import type { Exchange } from "../node/exchange.js";
+import type { Questions, RouteLimit, RouteLimits } from "../routes/route-limits.js";
+import { type AskAnswer, readCost } from "./asker.js";
+import { makeCallerLeftError } from "./caller-left-error.js";
+import { HandlerRun } from "./handler-run.js";
+import { reportKnownLater } from "./known-later.js";
+import type { Limiter } from "./limiter.js";
+import { type NamedCallers, nameCallers } from "./named-callers.js";
+import { type OpenApp, sayClosing } from "./open-app.js";
+import { NOTHING_YET, OpenWork } from "./open-work.js";
+import { refuse } from "./refuse.js";
+import { allShown, ShownLimits } from "./shown-limits.js";
+import type { Surroundings } from "./surroundings.js";
+import { WorkEnd } from "./work-end.js";
+
+/** May the framework go on with the request? When not, the request has its answer, or nobody waits for one. */
+export type MayGoOn = boolean | Promise<boolean>;
+
+type Answer = Allowed<string> | Refused;
+
+const NOBODY_WAITS = "Nobody waits for the answer any more, so the handler didn't run";
+const BODY_IS_LOST = "The caller left before all of its body was read, so the handler didn't run";
+
+/**
+ * One request on its way past the limits of one limiter. Where it holds nothing, the core only answers. Everything else
+ * is open work until its end.
+ *
+ * A framework calls these in this order, and goes on only after `true`:
+ *
+ * - `arrive` before anything else of the app, or work is done for a request that is refused.
+ * - `beginBody` and `readBody` around the hooks that may look at the body on its way, and `endBody` when it is there.
+ *   Without them, whoever sends a body slowly keeps its place at a limit on failures.
+ * - `beginHandler` after every hook, for limits that need the body, or a user whom a hook finds.
+ * - `handle` around the handler, or its place goes when the answer is out although it still works.
+ */
+export class LimitedRequest implements Surroundings {
+  readonly limiter: Limiter;
+  readonly request: object;
+  readonly reply: object;
+  readonly exchange: Exchange;
+  readonly route: RouteLimits;
+  readonly app: OpenApp;
+  counted: NamedCallers["who"] | undefined;
+  readonly #questions: Questions;
+  /** Absent as long as nothing is held. */
+  #end: WorkEnd | undefined;
+  #work: OpenWork | undefined;
+  /** What has let it in without work that is open. It becomes that when the app asks what the request holds. */
+  #letIn: readonly AskAnswer[] = NOTHING_YET;
+  #isBeforeHandler = false;
+  #address: unknown;
+  #handler: HandlerRun | undefined;
+
+  constructor(about: Omit<Surroundings, "counted" | "address">) {
+    const { limiter, request, reply, exchange, route, app } = about;
+    this.limiter = limiter;
+    this.request = request;
+    this.reply = reply;
+    this.exchange = exchange;
+    this.route = route;
+    this.app = app;
+    this.#questions = route.when(exchange.readsBody);
+    if (route.needsHold) this.#openWork();
+  }
+
+  /** Read only once: a request may have none any more when its caller has left, or its body was sent on. */
+  get address(): unknown {
+    this.#address ??= this.limiter.framework.ip(this.request);
+    return this.#address;
+  }
+
+  arrive(): MayGoOn {
+    const { onArrival, laterByAddress } = this.#questions;
+    if (laterByAddress.length > 0) this.counted = nameCallers(laterByAddress, this.request).who;
+    return this.#ask(onArrival);
+  }
+
+  /** Before every hook that may look at the body on its way. */
+  beginBody(body: Readable): MayGoOn {
+    if (!this.#isWanted()) return this.#stop();
+    if (this.exchange.hasLostBody(body)) return this.#stop(BODY_IS_LOST);
+    this.#work?.beginBody((limits) => this.#takeAgain(limits));
+    return true;
+  }
+
+  /** After these hooks. One of them may have read the body, and hands on another one. */
+  readBody(body: Readable): MayGoOn {
+    if (!this.#isWanted()) return this.#stop();
+    if (this.exchange.hasLostBody(body)) return this.#stop(BODY_IS_LOST);
+    if (this.#end !== undefined) this.#end.isReadingBody = this.exchange.readsBody;
+    return true;
+  }
+
+  /** The body is there, or there is none. */
+  endBody(): MayGoOn {
+    if (this.#end !== undefined) this.#end.isReadingBody = false;
+    if (!this.#isWanted()) return this.#stop();
+    if (this.exchange.hasLostBody()) return this.#stop(BODY_IS_LOST);
+    return this.#orStop(this.#work?.takePlaces() ?? true);
+  }
+
+  /** After every hook. Some frameworks run these once more for a handler that sends its request on. */
+  beginHandler(): MayGoOn {
+    if (this.#isBeforeHandler) return true;
+    this.#isBeforeHandler = true;
+    this.#nameAgain();
+    return this.#ask(this.#questions.beforeHandler);
+  }
+
+  handle(handler: () => unknown): unknown {
+    if (!this.#isWanted()) {
+      this.#stop();
+      return undefined;
+    }
+    this.#handler = new HandlerRun(this.limiter.framework.sendsWhatHandlersGive);
+    this.#end?.watchHandler(this.#handler);
+    return this.#handler.run(handler);
+  }
+
+  describeHeld(): Held | undefined {
+    return (this.#letIn.length > 0 ? this.#openWork() : this.#work)?.describe();
+  }
+
+  #openWork(): OpenWork {
+    if (this.#work !== undefined) return this.#work;
+    const end = new WorkEnd(this, () => work.finish());
+    const work = new OpenWork(this, end);
+    this.#end = end;
+    this.#work = work;
+    for (const letIn of this.#letIn) work.follow(letIn);
+    // Only now, when all of the work is known, since a handler that has ended says so at once.
+    if (this.#handler !== undefined) end.watchHandler(this.#handler);
+    const look = () => {
+      work.tellSignals();
+      end.look();
+    };
+    this.exchange.onChange(look);
+    // Perhaps nothing changes any more after this.
+    look();
+    return work;
+  }
+
+  #nameAgain(): void {
+    if (this.counted !== undefined && this.route.isNamedAgain())
+      reportKnownLater(this.limiter, this.request, this.#questions.onArrival, this.counted);
+  }
+
+  /** This may run outside of every hook, where nobody else answers an error. */
+  async #takeAgain(limits: readonly RouteLimit[]): Promise<boolean> {
+    try {
+      const mayGoOn = this.#isWanted() && (await this.#askCore(limits));
+      // Over HTTP/1.1, whoever reads the body is told that the connection has closed, and ends the request.
+      if (!mayGoOn && !this.exchange.isRequestGone) this.#stop();
+      return mayGoOn;
+    } catch (error) {
+      this.limiter.framework.fail(this.reply, error);
+      return false;
+    }
+  }
+
+  #ask(limits: readonly RouteLimit[]): MayGoOn {
+    // The error handler of the app has it now, and may call for the hooks of an address that leads nowhere.
+    if (this.exchange.isAbandoned) return true;
+    if (!this.#isWanted()) return this.#stop();
+    return this.#orStop(limits.length === 0 || this.#askCore(limits));
+  }
+
+  #orStop(mayGoOn: MayGoOn): MayGoOn {
+    return typeof mayGoOn === "boolean" ? mayGoOn : mayGoOn.then((may) => may || this.#stop());
+  }
+
+  #askCore(limits: readonly RouteLimit[]): MayGoOn {
+    const named = nameCallers(limits, this.request, this.counted);
+    this.counted = this.counted === undefined ? named.who : { ...this.counted, ...named.who };
+    return this.route.needsHold ? this.#askAndHold(limits, named) : this.#askOnly(limits, named);
+  }
+
+  #askOnly(limits: readonly RouteLimit[], named: NamedCallers): MayGoOn {
+    const { app, limiter, request, route } = this;
+    const asked = limiter.adapter.ask(named.who, () => {
+      const { cost, costFault } = readCost(route, limits, request);
+      const wasClosing = app.isClosing();
+      return {
+        cost,
+        costFault,
+        nameless: () => this.address,
+        route: () => limiter.framework.routeName(request),
+        faults: named.faults,
+        marked: route.named,
+        hasLeft: () => !this.#isWanted() || (!wasClosing && app.isClosing()),
+      };
+    });
+    if (!(asked instanceof Promise)) return this.#passAsked(asked, asked.answer);
+    return asked.then((later) => {
+      const { answer } = later;
+      // Somebody still waits, so it can only be the app that has ended the wait.
+      return this.#passAsked(later, answer.ok || !this.#isWanted() ? answer : sayClosing(answer));
+    });
+  }
+
+  #passAsked(asked: AskAnswer, answer: Answer): MayGoOn {
+    this.#show(answer, asked);
+    if (!answer.ok) return this.#refuse(answer);
+    this.#letIn = [...this.#letIn, asked];
+    this.#work?.follow(asked);
+    return true;
+  }
+
+  async #askAndHold(limits: readonly RouteLimit[], named: NamedCallers): Promise<boolean> {
+    const answer = await this.#openWork().ask(limits, named);
+    this.#show(answer, answer);
+    if (!answer.ok) return this.#refuse(answer);
+    this.#openWork().add(answer, limits);
+    return true;
+  }
+
+  #show(answer: Answer, about: ForHeaders): void {
+    const { showsClosestRate, showsEveryLimit } = this.limiter.options;
+    if (showsClosestRate) this.#openShown().showClosestRate(answer, about.closestRate);
+    if (showsEveryLimit) this.#openShown().showEveryLimit(answer, about.policies());
+  }
+
+  #openShown(): ShownLimits {
+    const { limiter, request, reply } = this;
+    const known = allShown.get(request);
+    if (known !== undefined) return known;
+    const shown = new ShownLimits(limiter.framework, reply);
+    allShown.set(request, shown);
+    return shown;
+  }
+
+  async #refuse(answer: Refused): Promise<boolean> {
+    if (answer.reason === Reason.CALLER_LEFT) return false;
+    this.exchange.wasRefused = true;
+    await refuse(this, answer);
+    return false;
+  }
+
+  /** Nothing more of a request runs when its caller has left, or when the app has closed the connection itself. */
+  #isWanted(): boolean {
+    const { exchange, route } = this;
+    return !exchange.isOver || (exchange.callerLeft && route.runWhenCallerLeft);
+  }
+
+  /**
+   * The request goes no further. When its caller has left and nobody answers it, the framework still has to end it, since a
+   * hook behind the answer may give back what an earlier one took, such as a database client. It ends with an error, so
+   * that nobody saves half of the work.
+   */
+  #stop(why = NOBODY_WAITS): false {
+    const { exchange, limiter, reply } = this;
+    const { isAbandoned, isAnswered, isStillToBeAnswered, isTakenOver, wasRefused } = exchange;
+    if (isAbandoned || isAnswered || isStillToBeAnswered || isTakenOver || wasRefused) return false;
+    exchange.abandon();
+    limiter.framework.fail(reply, makeCallerLeftError(why));
+    return false;
+  }
+}
