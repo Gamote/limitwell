@@ -1,0 +1,275 @@
+# Fastify
+
+```sh
+pnpm add limitwell @limitwell/fastify fastify
+```
+
+The plugin works with Fastify 5.
+
+Register the plugin above your routes:
+
+```ts
+import { fastifyLimits, ip } from "@limitwell/fastify";
+import Fastify from "fastify";
+import { defineLimits, rate } from "limitwell";
+
+const limits = defineLimits({
+  perVisitor: rate(100, { minutes: 1 }),
+});
+const protect = fastifyLimits(limits);
+
+const app = Fastify({ logger: true });
+await app.register(protect, { perVisitor: ip });
+
+app.get("/", () => "hello");
+
+await app.listen({ port: 3000 });
+```
+
+Each address gets 100 requests in any minute. After that, the plugin answers with status 429, and the header `Retry-After` says when to come back.
+
+## Signed-in users
+
+Find the user in a hook above the plugin. Give users a limit of their own, and visitors a larger number, since a whole office can share one address:
+
+<!-- ts
+// find-user.ts
+interface User {
+  id: string;
+  plan: "free" | "paid";
+}
+export declare function findUser(authorization: string | undefined): Promise<User | null>;
+-->
+
+```ts
+import { fastifyLimits, ip } from "@limitwell/fastify";
+import Fastify from "fastify";
+import { defineLimits, rate, skip } from "limitwell";
+import { findUser } from "./find-user.ts"; // your own code
+
+// only for TypeScript, which has to know what the hook sets
+declare module "fastify" {
+  interface FastifyRequest {
+    user: { id: string; plan: "free" | "paid" } | null;
+  }
+}
+
+const limits = defineLimits({
+  perUser: rate(100, { minutes: 1 }),
+  perVisitor: rate(600, { minutes: 1 }),
+});
+
+const app = Fastify({ logger: true });
+
+app.decorateRequest("user", null);
+app.addHook("onRequest", async (request) => {
+  request.user = await findUser(request.headers.authorization);
+});
+
+await app.register(fastifyLimits(limits), {
+  perUser: (request) => request.user?.id ?? skip,
+  perVisitor: (request) => (request.user ? skip : ip(request)),
+});
+```
+
+`skip` means that the limit isn't for this request.
+
+With [a number for each plan](../guides/offer-plans.md), one limit is enough. Visitors are a plan too:
+
+<!-- ts
+import { fastifyLimits, ip } from "@limitwell/fastify";
+import Fastify from "fastify";
+import { defineLimits, rate } from "limitwell";
+const app = Fastify();
+-->
+```ts
+const limits = defineLimits({
+  perCaller: rate({ visitor: 300, free: 60, paid: 1_000 }, { minutes: 1 }),
+});
+
+await app.register(fastifyLimits(limits), {
+  perCaller: (request) => request.user ?? { id: ip(request), plan: "visitor" },
+});
+```
+
+## One route
+
+`protect.route` adds a limit to a single route, and `protect.none` leaves a route out:
+
+<!-- ts
+import { fastifyLimits, ip } from "@limitwell/fastify";
+import Fastify, { type RouteHandlerMethod } from "fastify";
+import { defineLimits, rate } from "limitwell";
+const app = Fastify();
+const plugin = () => fastifyLimits(limits);
+declare const protect: ReturnType<typeof plugin>;
+declare const sendInvite: RouteHandlerMethod;
+-->
+```ts
+const limits = defineLimits({
+  perVisitor: rate(100, { minutes: 1 }),
+  invites: rate(20, { hours: 1 }),
+});
+
+app.post("/invite", protect.route({ invites: ip }), sendInvite);
+app.get("/health", protect.none, () => "ok");
+```
+
+Keep both below the plugin, or your app doesn't start. A route without either is limited wherever it stands.
+
+Other options go beside it: `{ ...protect.route({ invites: ip }), schema }`.
+
+## Slow work
+
+`concurrency` limits how much runs at the same time. The plugin gives the place back when your handler has ended. For someone who is signed in, pass their ID, or an office shares the two places:
+
+<!-- ts
+import { fastifyLimits, ip } from "@limitwell/fastify";
+import Fastify from "fastify";
+import { concurrency, defineLimits } from "limitwell";
+const app = Fastify();
+const plugin = () => fastifyLimits(limits);
+declare const protect: ReturnType<typeof plugin>;
+declare function makeExport(signal: AbortSignal | undefined): Promise<string>;
+-->
+```ts
+const limits = defineLimits({
+  exports: concurrency(2),
+});
+
+app.get("/export", protect.route({ exports: ip }), async (request, reply) => {
+  try {
+    return await makeExport(protect.held(request)?.signal);
+  } catch (error) {
+    if (!reply.raw.destroyed) throw error; // a caller who leaves isn't an error
+  }
+});
+```
+
+The signal stops the work when the caller leaves. Write such a handler as an `async` function that returns its answer, so that the plugin sees when it ends. If it waits for `reply`, or returns a stream, a caller who reads nothing can keep the place for up to [`longestWork`](../reference/settings.md#definelimits).
+
+Work beside the answer, as in `await Promise.all([reply, work()])`, can lose its place as soon as the caller leaves. Count such work by itself, with [`limits.run()`](../reference/calls.md#limitsrun).
+
+## Streams
+
+If your handler returns a stream, its place is free when the stream closes.
+
+- If you write the stream yourself, make it with [`Readable.from`](https://nodejs.org/api/stream.html#streamreadablefromiterable-options). That one closes only when its work has stopped
+- Return a web stream as it is. `Readable.fromWeb` can give the place back while the work goes on
+
+## A login
+
+Call `signIn` from [Protect a login](../guides/protect-a-login.md) in your route:
+
+<!-- ts
+import Fastify from "fastify";
+const app = Fastify();
+type Answer = { ok: true; value: boolean } | { ok: false };
+declare function signIn(ip: string, email: string, password: string): Promise<Answer>;
+-->
+```ts
+type Login = { Body: { email: string; password: string } };
+
+const body = {
+  type: "object",
+  required: ["email", "password"],
+  properties: {
+    email: { type: "string", pattern: "@" },
+    password: { type: "string", minLength: 1 },
+  },
+};
+
+app.post<Login>("/login", { schema: { body } }, async (request, reply) => {
+  const { email, password } = request.body;
+  const answer = await signIn(request.ip, email, password);
+  if (!answer.ok) return reply.code(429).send({ message: "Too many attempts" });
+  if (!answer.value) return reply.code(401).send({ message: "Wrong email or password" });
+  return { welcome: true };
+});
+```
+
+With [the schema](https://fastify.dev/docs/latest/Reference/Validation-and-Serialization/), Fastify refuses an empty email or password itself, before it counts as a wrong one.
+
+What Limitwell [has to tell you](../reference/notices.md) about the limits of `signIn` goes to the console and not to Fastify's log, unless you give them a [`log`](../reference/notices.md#a-notice).
+
+## Behind a proxy
+
+Tell Fastify which proxy to trust, or all visitors share one count:
+
+<!-- ts
+import Fastify from "fastify";
+export { app };
+-->
+```ts
+const app = Fastify({ trustProxy: "10.0.0.5" }); // the address of your proxy
+```
+
+If the proxy runs on the same machine, write [`"loopback"`](https://fastify.dev/docs/latest/Reference/Server/#trustproxy). Don't write a number: Fastify may then trust no proxy, and all visitors share one count.
+
+With `true`, visitors can make up their address, unless [your host replaces the header](../reference/notices.md#framework-trusts-every-proxy). On a server that they reach without a proxy, leave `trustProxy` off. Behind a CDN or several proxies, the package [hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right one.
+
+## A caller from the body
+
+The body isn't there yet when a request arrives. Wrap the function in `beforeHandler`, and the limit is checked after the body has been read:
+
+<!-- ts
+import { fastifyLimits } from "@limitwell/fastify";
+import Fastify, { type RouteHandlerMethod } from "fastify";
+import { defineLimits, rate } from "limitwell";
+const app = Fastify();
+const protect = fastifyLimits(defineLimits({ perInbox: rate(3, { hours: 1 }) }));
+declare const sendResetMail: RouteHandlerMethod;
+-->
+```ts
+import { beforeHandler } from "@limitwell/fastify";
+
+const inbox = beforeHandler((request) => {
+  const { email } = request.body as { email: string };
+  return email.trim().toLowerCase();
+});
+
+app.post("/reset-password", protect.route({ perInbox: inbox }), sendResetMail);
+```
+
+If such a route has several limits, wrap the functions of all. Otherwise the early ones count a request that a later one refuses.
+
+## The order of your plugins
+
+Fastify runs hooks in the order in which you add them. Keep this order:
+
+1. `@fastify/cors`, so that a refusal has the CORS headers too
+2. The hook that finds the user
+3. Your limits
+4. Your routes
+
+If one part of your app needs limits of its own, register the plugin in the app first, and then again in that [scope](https://fastify.dev/docs/latest/Reference/Encapsulation/). The other way round, the limits of the app wouldn't hold there, so your app doesn't start. The error says what to move.
+
+## Stop your app
+
+Close Fastify first, which answers the open requests, and then the limits:
+
+<!-- ts
+import Fastify from "fastify";
+import { defineLimits, rate } from "limitwell";
+const app = Fastify();
+const limits = defineLimits({ perVisitor: rate(100, { minutes: 1 }) });
+-->
+```ts
+process.once("SIGTERM", async () => {
+  setTimeout(() => process.exit(1), 20_000).unref(); // in case a request never ends
+  setInterval(() => app.server.closeIdleConnections(), 500).unref(); // browsers keep them open
+
+  await app.close();
+  await limits.close({ within: { seconds: 10 } });
+  process.exit(0);
+});
+```
+
+If you have several sets of limits, such as one for [a login](#a-login), close them at the same time, with `Promise.all`. One after the other could take longer than the 20 seconds. [Your platform has to wait that long](../guides/go-to-production.md#stop-without-breaking-off-work) too.
+
+## Go further
+
+- [`fastifyLimits()`](../reference/fastify.md#fastifylimits) lists every option, such as [your own answer](../reference/fastify.md#refuse) to a refused caller
+- [Switch to Limitwell](../guides/switch-to-limitwell.md#1-write-your-limits) from `@fastify/rate-limit`
+- [Test your limits](../guides/test-your-limits.md)
+- [Go to production](../guides/go-to-production.md) with a short checklist
