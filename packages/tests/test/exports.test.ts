@@ -1,0 +1,61 @@
+import * as fastify from "@limitwell/fastify";
+import * as prometheus from "@limitwell/metrics-prometheus";
+import * as redis from "@limitwell/store-redis";
+import * as limitwell from "limitwell";
+import * as forFrameworks from "limitwell/adapter";
+import * as forStores from "limitwell/store";
+import { expect, it } from "vitest";
+
+it.each([
+  {
+    name: "limitwell",
+    exported: limitwell,
+    names: [
+      "Burst",
+      "Every",
+      "LimitError",
+      "LimitKind",
+      "NoConnection",
+      "NoticeCode",
+      "Outcome",
+      "OverLimit",
+      "Override",
+      "Reason",
+      "StoreDown",
+      "StoreDownError",
+      "addressKey",
+      "concurrency",
+      "defineLimits",
+      "everyone",
+      "failures",
+      "memory",
+      "parseRate",
+      "quota",
+      "rate",
+      "skip",
+    ],
+  },
+  { name: "limitwell/adapter", exported: forFrameworks, names: ["adapterOf"] },
+  {
+    name: "limitwell/store",
+    exported: forStores,
+    names: [
+      "NEVER",
+      "NoConnection",
+      "REMEMBER_CALLS_MS",
+      "defineStore",
+      "describe",
+      "describeThrown",
+      "readOptions",
+    ],
+  },
+  {
+    name: "@limitwell/fastify",
+    exported: fastify,
+    names: ["HeaderStyle", "beforeHandler", "fastifyLimits", "ip"],
+  },
+  { name: "@limitwell/metrics-prometheus", exported: prometheus, names: ["prometheus"] },
+  { name: "@limitwell/store-redis", exported: redis, names: ["redis"] },
+])("exports only what is meant to be public: $name", ({ exported, names }) => {
+  expect(Object.keys(exported).sort()).toEqual(names);
+});

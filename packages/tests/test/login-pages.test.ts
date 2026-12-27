@@ -1,0 +1,68 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, expect, it, vi } from "vitest";
+import { readExamples } from "../../../scripts/read-examples.ts";
+
+type SignIn = (
+  ip: string,
+  email: string,
+  password: string,
+) => Promise<{ readonly ok: boolean; readonly value?: boolean }>;
+
+const guides = path.resolve(import.meta.dirname, "../../../docs/guides");
+const folder = mkdtempSync(path.join(tmpdir(), "limitwell-pages-"));
+afterAll(() => rmSync(folder, { recursive: true }));
+
+/** Copies the example with this function into the app, as a reader does, and loads it. */
+async function load<T>(page: string, has: string): Promise<T> {
+  const examples = readExamples(page, readFileSync(path.join(guides, page), "utf8"));
+  const example = examples.find(({ code }) => code.includes(`function ${has}(`));
+  if (example === undefined) throw new Error(`${page} has no example with ${has}()`);
+  const file = path.join(folder, example.name ?? `${page}.ts`);
+  writeFileSync(file, example.code);
+  return import(file);
+}
+
+vi.stubEnv("BROWSER_SECRET", "a long random text");
+writeFileSync(
+  path.join(folder, "users.ts"),
+  'export const isRightPassword = async (_: string, password: string) => password === "right";',
+);
+const login = await load<{ signIn: SignIn }>("protect-a-login.md", "signIn");
+const { letBackIn } = await load<{ letBackIn: (ip: string, email: string) => Promise<boolean> }>(
+  "let-someone-back-in.md",
+  "letBackIn",
+);
+await load("recognize-a-browser.md", "knownBrowser");
+const withBrowsers = await load<{ signIn: SignIn }>("recognize-a-browser.md", "signIn");
+
+/** An address in one of the 256 networks of a home with IPv6. */
+const atHome = (network: number) => `2001:db8:1:${network}::1`;
+const nextHome = "2001:db8:1:100::1";
+const isIn = { ok: true, value: true };
+
+/** Answers for each of six guesses whether the password was looked at. */
+async function guessFromSixNetworks(signIn: SignIn, email: string): Promise<boolean[]> {
+  const looked: boolean[] = [];
+  for (let network = 1; network <= 6; network++)
+    looked.push((await signIn(atHome(network), email, "a guess")).ok);
+  return looked;
+}
+
+it.each([
+  { page: "protect-a-login.md", signIn: login.signIn },
+  { page: "recognize-a-browser.md", signIn: withBrowsers.signIn },
+])("gives a home five guesses, and not each of its networks: $page", async ({ signIn }) => {
+  const looked = await guessFromSixNetworks(signIn, "ada@example.com");
+  expect(looked).toEqual([true, true, true, true, true, false]);
+  expect(await signIn(nextHome, "ada@example.com", "right")).toMatchObject(isIn);
+  expect(await signIn(atHome(7), "bob@example.com", "right")).toMatchObject(isIn);
+});
+
+it("lets somebody back in from another network of their home", async () => {
+  await guessFromSixNetworks(login.signIn, "eve@example.com");
+  expect((await login.signIn(atHome(7), "eve@example.com", "right")).ok).toBe(false);
+  await letBackIn(atHome(8), "eve@example.com");
+  expect(await login.signIn(atHome(7), "eve@example.com", "right")).toMatchObject(isIn);
+});

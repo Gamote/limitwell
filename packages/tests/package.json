@@ -1,0 +1,32 @@
+{
+  "name": "@limitwell/tests",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@fastify/cookie": "catalog:",
+    "@fastify/cors": "catalog:",
+    "@fastify/websocket": "catalog:",
+    "@hono/node-server": "catalog:",
+    "@koa/bodyparser": "catalog:",
+    "@koa/router": "catalog:",
+    "@limitwell/fastify": "workspace:*",
+    "@limitwell/metrics-prometheus": "workspace:*",
+    "@limitwell/store-redis": "workspace:*",
+    "@nestjs/common": "catalog:",
+    "@nestjs/core": "catalog:",
+    "@nestjs/platform-express": "catalog:",
+    "@prometheus-io/client": "catalog:",
+    "@types/express": "catalog:",
+    "@types/koa": "catalog:",
+    "@types/node": "catalog:",
+    "@types/ws": "catalog:",
+    "fastify": "catalog:",
+    "hono": "catalog:",
+    "ioredis": "catalog:",
+    "iovalkey": "catalog:",
+    "limitwell": "workspace:*",
+    "redis": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
