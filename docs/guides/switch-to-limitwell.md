@@ -1,0 +1,75 @@
+# Switch to Limitwell
+
+Write the same limits here, let both count for a while, and then take the old ones out.
+
+[Comparison](../comparison.md) shows what each of these packages can do, and what Limitwell doesn't have.
+
+## 1. Write your limits
+
+From [`@fastify/rate-limit`](https://github.com/fastify/fastify-rate-limit), for the [plugin](../frameworks/fastify.md):
+
+| You have                            | You write                                                                              |
+| ----------------------------------- | -------------------------------------------------------------------------------------- |
+| `max: 100, timeWindow: "1 minute"`  | `rate(100, { minutes: 1 })`                                                            |
+| `keyGenerator`                      | The function in place of `ip`                                                          |
+| `max` as a function                 | [A function](offer-plans.md#a-number-for-each-customer). Load the number first         |
+| `allowList`                         | [`skip`](../limits/several-limits.md#leave-someone-out) as the caller                  |
+| `config: { rateLimit: { max: 3 } }` | A second limit with [`protect.route`](../frameworks/fastify.md#one-route)              |
+| `config: { rateLimit: false }`      | `protect.none`                                                                         |
+| `hook: "preHandler"`                | [`beforeHandler`](../frameworks/fastify.md#a-caller-from-the-body) around the function |
+| `errorResponseBuilder`              | [`refuse`](../reference/fastify.md#fastifylimits)                                      |
+| `x-ratelimit-*` headers             | [`headers: true`](../reference/fastify.md#headers), since they are off by default      |
+| `continueExceeding`                 | [`block`](../limits/blocks.md), which more requests don't make longer                  |
+
+A route with a limit of its own has the general one too. To leave that out, write `protect.route({ perVisitor: () => skip, invites: ip })`.
+
+From [`express-rate-limit`](https://github.com/express-rate-limit/express-rate-limit):
+
+| You have                       | You write                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------ |
+| `windowMs: 60_000, limit: 100` | `rate(100, { minutes: 1 })`                                                    |
+| `keyGenerator`                 | The caller that you pass to `take`                                             |
+| `limit` as a function          | [A function](offer-plans.md#a-number-for-each-customer). Load the number first |
+| `skip`                         | [`skip`](../limits/several-limits.md#leave-someone-out) as the caller          |
+| `skipSuccessfulRequests: true` | [`failures`](../limits/failures.md) with `run`                                 |
+| `handler`, `standardHeaders`   | [What you send](tell-your-callers.md) when `ok` is `false`                     |
+| `store`, `passOnStoreError`    | [A store](../stores/README.md). Requests go on by default while it's away      |
+
+From [`rate-limiter-flexible`](https://github.com/animir/node-rate-limiter-flexible):
+
+| You have                           | You write                                                                                             |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `points: 100, duration: 60`        | `rate(100, { minutes: 1 })`                                                                           |
+| `consume(key)`, which rejects      | `take`, which never rejects. Look at `answer.ok`                                                      |
+| `consume(key, 5)`                  | [`counts` and `cost`](../limits/costs.md)                                                             |
+| `blockDuration`                    | [`block`](../limits/blocks.md)                                                                        |
+| `execEvenly: true`                 | `burst: 1` with [`waitUpTo`](../limits/waiting.md)                                                    |
+| `insuranceLimiter`                 | Nothing. Each server counts alone by default while the store is away                                  |
+| `keyPrefix`                        | `name`                                                                                                |
+| `get(key)`, `delete(key)`          | [`inspect` and `reset`](let-someone-back-in.md)                                                       |
+| `get` and `consume` around a login | [`failures`](protect-a-login.md) with `run`                                                           |
+| A store in another database        | Redis, Valkey, memory, [Postgres](../stores/on-postgres.md) or [your own](../stores/another-store.md) |
+
+## 2. Let both count
+
+Add `overLimit: OverLimit.LOG_ONLY` to each limit, and check Limitwell first. It counts everything and refuses nobody:
+
+```ts
+import { defineLimits, OverLimit, rate } from "limitwell";
+
+export const limits = defineLimits({
+  perUser: rate(100, { minutes: 1 }, { overLimit: OverLimit.LOG_ONLY }),
+});
+```
+
+After a busy day, compare [who Limitwell would refuse](watch-your-limits.md#who-was-refused) with what your old limiter did.
+
+A few more refusals are normal. The three packages start again from zero when a minute is over, so someone can send 99 requests at its end and 100 right after. Limitwell never lets [more than 100 through in any 60 seconds](../limits/rate.md#what-the-number-means).
+
+If one address has nearly all refusals, it's probably your proxy. [Tell your app to trust it](identify-callers.md#ip-addresses).
+
+## 3. Switch
+
+Take the old limiter and `LOG_ONLY` out in the same release. Everyone has their full number once more, as after a restart. To go back, put both in again.
+
+If your clients read the body or the headers of a refusal, check that [they still understand it](tell-your-callers.md).
