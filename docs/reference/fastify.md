@@ -84,7 +84,7 @@ When your function sends nothing, Limitwell's own answer goes out. So this one l
 | `HeaderStyle.DRAFT_12`              | `RateLimit` and `RateLimit-Policy`, as in [draft 12](https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/) of the coming standard |
 | `false`                             | None                                                                                                                                                |
 
-`X-RateLimit-*` has room for one limit, and shows the one that is closest to its end. The draft lists every limit that counts requests.
+`X-RateLimit-*` has room for one limit, and shows the one that is closest to its end. `X-RateLimit-Reset` is a number of seconds from now, not a time of day. The draft lists every limit that counts requests.
 
 They cover rates and quotas, and never failures. So a login doesn't tell anyone how many guesses are left. A limit for [`everyone`](settings.md#everyone-and-skip) stays out too, since it would show how busy your app is. The same goes for a limit that only watches, with `LOG_ONLY`. When a limit that isn't shown refuses a request, the answer doesn't say how much is left, and neither does any answer while your store is away.
 

@@ -8,7 +8,7 @@ Some places can count by themselves, as Redis does with its scripts. For them yo
 | `finish`  | Ends running work, and corrects a cost                                     |
 | `renew`   | Says that work is still running                                            |
 | `pause`   | Closes a `rate` for a while                                                |
-| `inspect` | Says what is left, and changes nothing                                     |
+| `inspect` | Says what is left, and counts nothing                                      |
 | `reset`   | Forgets a caller                                                           |
 
 Three more are for stores that need them. `defineStore()` takes them as well:

@@ -25,15 +25,15 @@ A route with a limit of its own has the general one too. To leave that out, writ
 
 From [`express-rate-limit`](https://github.com/express-rate-limit/express-rate-limit):
 
-| You have                       | You write                                                                      |
-| ------------------------------ | ------------------------------------------------------------------------------ |
-| `windowMs: 60_000, limit: 100` | `rate(100, { minutes: 1 })`                                                    |
-| `keyGenerator`                 | The caller that you pass to `take`                                             |
-| `limit` as a function          | [A function](offer-plans.md#a-number-for-each-customer). Load the number first |
-| `skip`                         | [`skip`](../limits/several-limits.md#leave-someone-out) as the caller          |
-| `skipSuccessfulRequests: true` | [`failures`](../limits/failures.md) with `run`                                 |
-| `handler`, `standardHeaders`   | [What you send](tell-your-callers.md) when `ok` is `false`                     |
-| `store`, `passOnStoreError`    | [A store](../stores/README.md). Requests go on by default while it's away      |
+| You have                       | You write                                                                                                                                                                                 |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `windowMs: 60_000, limit: 100` | `rate(100, { minutes: 1 })`                                                                                                                                                               |
+| `keyGenerator`                 | The caller that you pass to `take`                                                                                                                                                        |
+| `limit` as a function          | [A function](offer-plans.md#a-number-for-each-customer). Load the number first                                                                                                            |
+| `skip`                         | [`skip`](../limits/several-limits.md#leave-someone-out) as the caller                                                                                                                     |
+| `skipSuccessfulRequests: true` | [`failures`](../limits/failures.md) with `run`                                                                                                                                            |
+| `handler`, `standardHeaders`   | [What you send](tell-your-callers.md) when `ok` is `false`                                                                                                                                |
+| `store`, `passOnStoreError`    | [A store](../stores/README.md). While it's away, each server counts alone. To let everybody in, give the limit [`whenStoreDown: StoreDown.ALLOW`](../reference/settings.md#whenstoredown) |
 
 From [`rate-limiter-flexible`](https://github.com/animir/node-rate-limiter-flexible):
 
@@ -41,7 +41,7 @@ From [`rate-limiter-flexible`](https://github.com/animir/node-rate-limiter-flexi
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `points: 100, duration: 60`        | `rate(100, { minutes: 1 })`                                                                           |
 | `consume(key)`, which rejects      | `take`, which never rejects. Look at `answer.ok`                                                      |
-| `consume(key, 5)`                  | [`counts` and `cost`](../limits/costs.md)                                                             |
+| `consume(key, 5)`                  | [`counts` and `cost`](../limits/costs.md). A refused request costs nothing                            |
 | `blockDuration`                    | [`block`](../limits/blocks.md)                                                                        |
 | `execEvenly: true`                 | `burst: 1` with [`waitUpTo`](../limits/waiting.md)                                                    |
 | `insuranceLimiter`                 | Nothing. Each server counts alone by default while the store is away                                  |

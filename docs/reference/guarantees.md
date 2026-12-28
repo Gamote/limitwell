@@ -22,7 +22,9 @@ With a [`burst`](settings.md#burst), it's the size plus the burst minus 1 in any
 
 From a size of 128 on, a request counts a little longer than the period, by up to a 120th of it. For a minute, that is half a second. So if a job sends the whole size at once at the start of each minute, every second batch is refused. [A shorter period](../guides/offer-plans.md#if-you-promise-a-number) lets them all in.
 
-Periods follow the clock of the store, to about two milliseconds. If your servers' clocks differ, nothing changes.
+Periods follow the clock of the store, to about two milliseconds. If your servers' clocks differ, nothing changes. Only with Redis and a quota, a server that is off by more than the period of the quota, such as a day, can [count alone](#while-the-store-is-away). Your log then says so.
+
+If the clock of the store itself is set ahead, everything it counts is over earlier by as much, and running work can lose its place for some seconds. If it is set back, callers wait longer, but for one more period at most, or one more block. If that takes the clock into another day, a quota for a day begins again.
 
 ## Who gets the next place
 
@@ -34,14 +36,16 @@ At a `rate`, and with [a store of your own](../stores/another-store.md), each se
 
 ## While the store is away
 
-Your app keeps answering, unless you chose [`StoreDown.REFUSE`](settings.md#whenstoredown). Each time Limitwell needs the store, it waits half a second at most. For `take` that is once. With `failures` or `concurrency` it is twice, before the work and after it.
+Your app keeps answering, unless you chose [`StoreDown.REFUSE`](settings.md#whenstoredown). Each time Limitwell needs the store, it waits half a second at most. For `take` that is once. With `failures` or `concurrency` it is twice, before the work and after it, and the second time can take a whole second.
 
 - Each process begins a count of its own. A `rate` and `failures` start at zero, so someone without tries left gets all of them again, in each process. A quota or a block goes on from what the process saw last, if it has seen the caller. A caller who was refused right before stays refused for about a second
 - After a few requests without an answer, Limitwell leaves the store alone for some seconds. So an outage doesn't slow every request down
-- When the store is back, everything counts there again, after about five seconds at most. What the processes counted meanwhile isn't added
+- Once your client is connected again, everything counts in the store again, after about five seconds at most. What the processes counted meanwhile isn't added
 - If the store goes away again soon after, each process goes on with the count that it began
 
-If a replica takes over, the requests of the last moments can be missing from the counts. While a cluster moves your counts key by key, [each server counts alone](../stores/redis-cluster.md#when-you-move-slots). If it has no counts at all, your log says [`STORE_FORGETS`](notices.md#store-forgets).
+If a replica takes over, the last moments can be missing from the counts, since Redis answers before its replicas know. So a few more requests can get in. The end of work can be missing too: its place then stays taken for up to half a minute, and others wait or are refused meanwhile. An attempt that went well then counts as failed. If the replica has no counts at all, your log says [`STORE_FORGETS`](notices.md#store-forgets).
+
+While a cluster moves your counts key by key, [each server counts alone](../stores/redis-cluster.md#when-you-move-slots).
 
 ## When a limit is looser
 

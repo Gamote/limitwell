@@ -65,6 +65,22 @@ const send = ([name = "", ...rest]: string[]) => client.call(name, ...rest);
 const store = redis(send, { app: "shop" });
 ```
 
+For [Sentinel](../stores/redis.md#with-sentinel) with node-redis, the function sends every command to the main Redis:
+
+<!-- ts
+import { redis } from "@limitwell/store-redis";
+import { createSentinel } from "redis";
+const client = createSentinel({ name: "mymaster", sentinelRootNodes: [] });
+export { store };
+-->
+```ts
+const send = (command: string[]) => client.sendCommand(false, command);
+
+const store = redis(send, { app: "shop" });
+```
+
+With a function, Redis remembers each request for two minutes, in case it is sent twice. That takes about 20 bytes for each. With one of the three clients, Limitwell sees when Redis can forget a request, which is right after the answer.
+
 ## Settings of your client
 
 [Share counts in Redis](../stores/redis.md) has the settings that a client needs. These others change how Limitwell counts:
