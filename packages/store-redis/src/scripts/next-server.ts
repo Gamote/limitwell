@@ -67,7 +67,7 @@ local function giveWay(limit, turn, count, since)
 end
 `;
 
-/** For the end of the last work at a limit where requests can wait. Without anybody who waits, only two numbers are left. */
+/** For when no work is open any more. Without anybody who waits, only two numbers are left. */
 export function removeAllButTurn(placesKey: string): string {
   return `if redis.call('ZCARD', ${placesKey}) == 2 then redis.call('DEL', ${placesKey})
     else

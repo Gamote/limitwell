@@ -36,7 +36,7 @@ local function turnBack(level)
   if now >= level.at then return end
   if level.pausedUntil then level.pausedUntil = level.pausedUntil - (level.at - now) end
   level.at = now
-  level.isChanged = true
+  level.isChanged, level.isTurnedBack = true, true
 end
 
 -- After a pause there is room for one request, and then for one after the other.

@@ -135,7 +135,7 @@ local function readCharges(limit, text, ended)
   -- The clock went back, and nothing counts for longer than a period from now.
   if charges.last > newest then
     changeForm(charges, charges.form, newest)
-    charges.isChanged, charges.isTidied = true, true
+    charges.isChanged, charges.isTidied, charges.isTurnedBack = true, true, true
   end
   -- Attempts whose end nobody told.
   for _, place in ipairs(ended) do

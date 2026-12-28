@@ -318,8 +318,9 @@ export interface Store {
 
   /**
    * What a check would answer, for 1 to 100 limits in one call. Changes nothing, though a look with more than 0 in
-   * `waitedMs` may change whose turn it is. Whether a store that has failed can count again is found out with a check,
-   * since one that can't write may still read.
+   * `waitedMs` may change whose turn it is. When the clock went back, it keeps what that has moved, as a check does, but
+   * for a quota: who waits only looks, and would find the whole time again at each look. Whether a store that has failed
+   * can count again is found out with a check, since one that can't write may still read.
    */
   inspect(limits: readonly StoreLimit[], call: StoreCall): Promise<readonly StoreLimitAnswer[]>;
 

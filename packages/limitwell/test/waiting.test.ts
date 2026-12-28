@@ -765,6 +765,20 @@ describe("a line at a rate", () => {
       expect(Math.abs(ms - (i + 1) * 100)).toBeLessThanOrEqual(12);
   });
 
+  it("goes on in time also after the clock of the store was set back", async () => {
+    const pace = { burst: 1, ...upTo(30) };
+    const limits = defineLimits({ calls: rate(5, { seconds: 15 }, pace) }, quiet);
+    const asked = [1, 2, 3].map(() => follow<Answer>(limits.take({ calls: "ada" })));
+    await pass(1 * SECOND);
+    vi.setSystemTime(Date.now() - HOUR);
+    await pass(30 * SECOND);
+    const [first, second, third] = inAfter(asked);
+    expect(first).toBe(0);
+    // What was used is used from the moment on when somebody saw that the clock went back, which takes up to a second.
+    expect(second).toBeLessThanOrEqual(5 * SECOND);
+    expect(third).toBeLessThanOrEqual(8 * SECOND);
+  });
+
   it("knows who fits beside whom", async () => {
     const limits = defineLimits(
       {

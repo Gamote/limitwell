@@ -182,6 +182,45 @@ describe.each(programs)("which server is next in $name", (program) => {
     expect((await other.check([waits(0, first), second])).admitted).toBe(true);
   });
 
+  it("stays the same when somebody looks after the clock went back a little", async () => {
+    const limit = openWork(2, { key: "work" });
+    const both = { ...limit, units: 2 };
+    const [died, alive, one] = openServers();
+    const other = openServer();
+    await died.check(waits(0, limit), SECOND_MS);
+    pass(700);
+    const running = await alive.check(waits(0, limit), HOUR_MS);
+    await one.inspect(waits(8 * SECOND_MS, limit));
+    pass(250);
+    await alive.renew([{ work: running }]);
+    pass(-100);
+    await other.inspect(limit);
+    await alive.finish(running);
+    // Now the place of the one that died is over too.
+    pass(160);
+    expect((await other.check(waits(3 * SECOND_MS, both))).admitted).toBe(false);
+    expect((await one.check(waits(8 * SECOND_MS, both))).admitted).toBe(true);
+  });
+
+  it("stays the same when that look finds that all work is over", async () => {
+    const limit = openWork(2, { key: "work" });
+    const both = { ...limit, units: 2 };
+    const [died, alive, one] = openServers();
+    const other = openServer();
+    await died.check(waits(0, limit), SECOND_MS);
+    pass(700);
+    const running = await alive.check(waits(0, limit), HOUR_MS);
+    await one.inspect(waits(8 * SECOND_MS, limit));
+    pass(310);
+    // The last write comes after the end of the place of the one that died.
+    await alive.renew([{ work: running }]);
+    await alive.finish(running);
+    pass(-100);
+    await other.inspect(limit);
+    expect((await other.check(waits(3 * SECOND_MS, both))).admitted).toBe(false);
+    expect((await one.check(waits(8 * SECOND_MS, both))).admitted).toBe(true);
+  });
+
   it("is forgotten soon after its last look, also while others get in", async () => {
     const [one, other, third] = openServers();
     const limit = openWork(3, { key: "work" });

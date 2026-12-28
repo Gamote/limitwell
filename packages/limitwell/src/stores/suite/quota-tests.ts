@@ -249,6 +249,20 @@ export const quotaTests = [
   }),
 
   defineStoreTest({
+    name: "a look while the clock of the store is a day behind gives nothing of a quota back",
+    needs: [Need.MOVABLE_CLOCK],
+    test: async ({ processes: [one, two], clock }) => {
+      const read = await one.readClock();
+      const limit = quotaUntil(read.time + 3 * HOUR_MS, 3);
+      await one.check({ ...limit, units: 3 });
+      await clock.jump(-DAY_MS);
+      await two.inspect(limit);
+      await clock.jump(DAY_MS);
+      expectSame(await two.left(limit), 0, "3 of 3 used, and the clock is right again: left");
+    },
+  }),
+
+  defineStoreTest({
     name: "a period that the clock of the store was in for a moment isn't used up by that",
     needs: [Need.MOVABLE_CLOCK],
     test: async ({ processes: [one, two], clock }) => {

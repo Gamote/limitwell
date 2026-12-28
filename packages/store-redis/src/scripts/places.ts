@@ -1,4 +1,5 @@
 import { WRITTEN } from "./keys.js";
+import { removeAllButTurn } from "./next-server.js";
 
 const FIND_TURN_ALONE = `    elseif score < 0 then places.turn = { top[i], score }
 `;
@@ -55,7 +56,7 @@ end
 `;
 }
 
-/** Changes what `PLACES` has read. */
+/** Changes what `PLACES` has read. All from 0 on is a place, and below it stands whose turn it is. */
 export const CHANGE_PLACES = `
 -- Answers whether that place was there already.
 local function writePlace(limit, places, member, ends)
@@ -67,7 +68,7 @@ end
 local function turnBackPlaces(limit, places)
   if places.backMs == 0 then return end
   redis.call('PEXPIRE', limit.placesKey, lifetime(placesMatterMs(limit, places)))
-  local found = redis.call('ZRANGEBYSCORE', limit.placesKey, '-inf', BELOW_TOTAL, 'WITHSCORES')
+  local found = redis.call('ZRANGEBYSCORE', limit.placesKey, 0, BELOW_TOTAL, 'WITHSCORES')
   for i = 1, #found, 2 do writePlace(limit, places, found[i], tonumber(found[i + 1]) - places.backMs) end
   places.backMs = 0
 end
@@ -75,9 +76,9 @@ end
 -- Writes what reading has found out.
 local function keepPlaces(limit, places)
   if #places.ended > 0 then
-    redis.call('ZREMRANGEBYSCORE', limit.placesKey, '-inf', now + places.backMs)
+    redis.call('ZREMRANGEBYSCORE', limit.placesKey, 0, now + places.backMs)
     if places.openUnits <= 0 then
-      redis.call('DEL', limit.placesKey)
+      ${removeAllButTurn("limit.placesKey")}
       places.last = 0
       return
     end

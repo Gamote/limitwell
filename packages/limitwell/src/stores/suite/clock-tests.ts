@@ -5,6 +5,7 @@ import {
   everyKindWithPlaces,
   exactRate,
   millisecondsPerUnit,
+  openWork,
   rateAtPace,
 } from "./limits.js";
 import { defineStoreTest, Need } from "./store-test.js";
@@ -131,6 +132,58 @@ export const clockTests = [
           `${which}: nobody gets in after that minute`,
         );
       }
+    },
+  }),
+
+  defineStoreTest({
+    name: "when the clock of the store goes back, whoever only looks sees the time get shorter",
+    needs: [Need.MOVABLE_CLOCK],
+    test: async ({ processes: [one, two], clock }) => {
+      const paused = exactRate(60, MINUTE_MS);
+      const block = { firstMs: 2 * MINUTE_MS, mostMs: 2 * MINUTE_MS };
+      const cases = [
+        ...everyCountOverTime(10, MINUTE_MS),
+        ...everyCountOverTime(5, MINUTE_MS, { block }).map(({ what, limit }) => ({
+          what: `${what}, with a block`,
+          limit,
+        })),
+        { what: "a pause", limit: paused },
+      ];
+      for (const { what, limit } of cases) {
+        if (limit === paused) await one.pause(limit, 30_000);
+        else await one.take({ ...limit, units: limit.size });
+        if (limit.block !== undefined) {
+          await one.check(limit);
+          // Then only the block is left.
+          await clock.jump(1.5 * MINUTE_MS);
+        }
+        await clock.jump(-HOUR_MS);
+        const { room, waitMs } = await two.inspect(limit);
+        const which = `${what}, used up, and the clock back by an hour`;
+        expectSame(room, false, `${which}: \`room\``);
+        await clock.jump(Number(waitMs) + 1);
+        // Nobody has asked with a check since the clock went back.
+        expectSame(
+          (await two.inspect(limit)).room,
+          true,
+          `${which}, after the time told: \`room\``,
+        );
+      }
+    },
+  }),
+
+  defineStoreTest({
+    name: "when the clock of the store goes back, whoever only looks sees a place end that nobody renews",
+    needs: [Need.SHARED_STORE, Need.MOVABLE_CLOCK],
+    test: async ({ processes: [died, other], clock }) => {
+      const limit = openWork(2);
+      await died.check({ ...limit, units: 2 }, MINUTE_MS);
+      await clock.jump(-2 * HOUR_MS);
+      const which = "2 of 2 open for a minute, and the clock back by 2 hours";
+      const look = await other.inspect(limit);
+      expectSame(look.room, false, `${which}: \`room\``);
+      await clock.waitSince(look, MINUTE_MS + CLOCK_MARGIN_MS);
+      expectSame((await other.inspect(limit)).room, true, `${which}, a minute later: \`room\``);
     },
   }),
 

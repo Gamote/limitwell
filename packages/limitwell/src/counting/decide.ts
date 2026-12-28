@@ -157,14 +157,18 @@ export function decidePause(
   counts.put(limit.key, pauseCount(countNow(counts.get(limit.key), limit, now), ms));
 }
 
-/** Says what a check would answer. */
+/** Says what a check would answer. Keeps only what a clock that was set back has moved. */
 export function decideInspect(
   find: FindCounts,
   limits: readonly StoreLimit[],
   now: number,
 ): readonly StoreLimitAnswer[] {
   return limits.map((limit) => {
-    const count = countNow(find(limit).get(limit.key), limit, now);
+    const counts = find(limit);
+    const stored = counts.get(limit.key);
+    const count = countNow(stored, limit, now);
+    // A quota ends by the calendar, so nothing of it moves.
+    if (limit.kind !== LimitKind.QUOTA && isFromLater(stored, now)) counts.put(limit.key, count);
     return describeCount(count, limit, waitForRoom(count, limit), false);
   });
 }
@@ -249,10 +253,14 @@ function leaveOut(seen: SeenAt, now: number): StoreLimitAnswer {
     counts.put(limit.key, blocked, foundBy);
     return describeCount(blocked, limit, waitForRoom(blocked, limit), false);
   }
-  // It changes nothing. But when the clock was set back, the count has to go on from there.
-  if (stored !== undefined && stored.at > now) counts.put(limit.key, count, foundBy);
+  if (isFromLater(stored, now)) counts.put(limit.key, count, foundBy);
   else counts.forgetOver(now);
   return describeCount(count, limit, waitMs, false);
+}
+
+/** The clock was set back. Then the count has to go on from now, or whoever asks next finds all of its time again. */
+function isFromLater(stored: Count | undefined, now: number): boolean {
+  return stored !== undefined && stored.at > now;
 }
 
 function correct(counts: Counts, part: StorePart, now: number): string {
