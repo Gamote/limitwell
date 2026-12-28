@@ -5,6 +5,7 @@ import {
   LimitError,
   memory,
   NoticeCode,
+  Outcome,
   rate,
   type Store,
   skip,
@@ -96,12 +97,14 @@ it("counts and measures everything that is listed, under the names and labels th
   const seconds = (name: string, of: readonly string[]) =>
     of.filter((line) => line.startsWith(name)).map((line) => Number(line.split(" ")[1]));
   const lines = await read(registry);
-  expect(lines.filter((line) => !/_sum|^limitwell_notices_total.* 0$/.test(line))).toEqual([
+  expect(
+    lines.filter((line) => !/_sum|^limitwell_(decisions|notices)_total.* 0$/.test(line)),
+  ).toEqual([
     'limitwell_decisions_total{limiter="shop",limit="perUser",outcome="PASSED"} 3',
-    'limitwell_decisions_total{limiter="shop",limit="open",outcome="PASSED"} 1',
-    'limitwell_decisions_total{limiter="shop",limit="perUser",outcome="SKIPPED"} 1',
-    'limitwell_decisions_total{limiter="shop",limit="open",outcome="WAITED"} 2',
     'limitwell_decisions_total{limiter="shop",limit="perUser",outcome="REFUSED"} 1',
+    'limitwell_decisions_total{limiter="shop",limit="perUser",outcome="SKIPPED"} 1',
+    'limitwell_decisions_total{limiter="shop",limit="open",outcome="PASSED"} 1',
+    'limitwell_decisions_total{limiter="shop",limit="open",outcome="WAITED"} 2',
     'limitwell_decisions_total{limiter="shop",limit="open",outcome="SKIPPED"} 1',
     'limitwell_refused_total{limiter="shop",limit="perUser",reason="OVER_LIMIT"} 1',
     'limitwell_refused_total{limiter="shop",reason="CALLER_LEFT"} 1',
@@ -382,6 +385,28 @@ describe("one registry", () => {
     expect(await readNotices()).toEqual([...all("mails", 0), ...all("shop", 2)]);
   });
 
+  it("shows each outcome of each limit as 0 from the start of a limiter, so that an alert sees the first refusal", async () => {
+    const registry = new Registry();
+    const readDecisions = async () => {
+      const lines = await read(registry);
+      return lines.filter((line) => line.startsWith("limitwell_decisions_total")).sort();
+    };
+    const all = (passed: number) =>
+      ["perUser", "open"]
+        .flatMap((limit) =>
+          Object.values(Outcome).map((outcome) => {
+            const times = limit === "perUser" && outcome === Outcome.PASSED ? passed : 0;
+            return `limitwell_decisions_total{limiter="shop",limit="${limit}",outcome="${outcome}"} ${times}`;
+          }),
+        )
+        .sort();
+    const shop = openLimits(registry, "shop");
+    expect(await readDecisions()).toEqual(all(0));
+    void (await shop.take({ perUser: "ada" })).ok;
+    openLimits(registry, "shop");
+    expect(await readDecisions()).toEqual(all(1));
+  });
+
   it("shows nothing as open or waiting for a limiter that is closed, and keeps what it counted", async () => {
     const registry = new Registry();
     const [shop, mails] = [openLimits(registry, "shop"), openLimits(registry, "mails")];
@@ -394,7 +419,10 @@ describe("one registry", () => {
       'limitwell_open{limiter="mails",limit="open"} 0',
     ]);
     expect(about("limitwell_waiting")).toHaveLength(2);
-    expect(about("limitwell_decisions_total")).toHaveLength(2);
+    expect(about("limitwell_decisions_total").filter((line) => !line.endsWith(" 0"))).toEqual([
+      'limitwell_decisions_total{limiter="shop",limit="perUser",outcome="PASSED"} 1',
+      'limitwell_decisions_total{limiter="mails",limit="perUser",outcome="PASSED"} 1',
+    ]);
   });
 
   it("has one observer, which goes on after the registry was cleared, and another registry has its own", async () => {

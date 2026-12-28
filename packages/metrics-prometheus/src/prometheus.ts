@@ -104,8 +104,11 @@ function createMetrics(buckets: Buckets): Metrics {
   const observer: Observer = {
     start(limiter, now) {
       limiters.push({ limiter, now });
-      // Prometheus sees no increase in a line that begins at 1, so an alert would miss a notice that comes only once.
+      // Prometheus sees no increase in a line that begins above 0, so an alert would miss what came before its first look.
       for (const code of Object.values(NoticeCode)) notices.inc({ limiter, code }, 0);
+      for (const { limit } of now())
+        for (const outcome of Object.values(Outcome))
+          decisions.metric.inc({ limiter, limit, outcome }, 0);
     },
     decision({ limiter, ok, reason, limits, waitedMs, storeMs }) {
       for (const { name: limit, outcome } of limits) decisions.count(limiter, limit, outcome);
@@ -115,7 +118,7 @@ function createMetrics(buckets: Buckets): Metrics {
         if (full.length === 0) refused.count(limiter, undefined, reason);
       }
       if (waitedMs > 0) waited.observe({ limiter }, waitedMs / 1000);
-      // Nobody waited for it when the answer was known already, or comes from `memory()`.
+      // Nobody waited for it when the answer was known already, comes from `memory()`, or the store is away.
       if (storeMs > 0) store.observe({ limiter }, storeMs / 1000);
     },
     ended({ limiter, heldMs }) {
