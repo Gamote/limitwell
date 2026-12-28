@@ -45,10 +45,11 @@ A histogram counts in ranges, which Prometheus calls buckets. By default the las
 <!-- ts
 import { prometheus } from "@limitwell/metrics-prometheus";
 import { Registry } from "@prometheus-io/client";
-import { concurrency, defineLimits } from "limitwell";
 const registry = new Registry();
 -->
 ```ts
+import { concurrency, defineLimits } from "limitwell";
+
 const limits = defineLimits(
   { files: concurrency(3) },
   {
@@ -72,35 +73,37 @@ A registry has each histogram once. If several sets of limits share one, call `p
 
 ## The metrics
 
-| Metric                      | Kind      | Labels                        | What it says                                            |
-| --------------------------- | --------- | ----------------------------- | ------------------------------------------------------- |
-| `limitwell_decisions_total` | Counter   | `limiter`, `limit`, `outcome` | What each limit [did with a request](#outcomes)         |
-| `limitwell_refused_total`   | Counter   | `limiter`, `limit`, `reason`  | Refused requests, once for each limit without room      |
-| `limitwell_waited_seconds`  | Histogram | `limiter`                     | How long requests waited, of those that had to          |
-| `limitwell_store_seconds`   | Histogram | `limiter`                     | How long a request spent in the store                   |
-| `limitwell_held_seconds`    | Histogram | `limiter`                     | How long work ran that held a place                     |
-| `limitwell_open`            | Gauge     | `limiter`, `limit`            | Work that holds a place now, in this process            |
-| `limitwell_waiting`         | Gauge     | `limiter`, `limit`            | Requests that wait now, in this process                 |
-| `limitwell_notices_total`   | Counter   | `limiter`, `code`             | [Notices](notices.md), also those that the log left out |
+| Metric                      | Kind      | Labels                        | What it says                                                       |
+| --------------------------- | --------- | ----------------------------- | ------------------------------------------------------------------ |
+| `limitwell_decisions_total` | Counter   | `limiter`, `limit`, `outcome` | What each limit [did with a request](#outcomes)                    |
+| `limitwell_refused_total`   | Counter   | `limiter`, `limit`, `reason`  | Refused requests, once for each limit without room                 |
+| `limitwell_waited_seconds`  | Histogram | `limiter`                     | How long requests waited, of those that had to                     |
+| `limitwell_store_seconds`   | Histogram | `limiter`                     | How long a request spent in the store                              |
+| `limitwell_held_seconds`    | Histogram | `limiter`                     | How long work ran that held a place, or that `run` or `hold` began |
+| `limitwell_open`            | Gauge     | `limiter`, `limit`            | Work that holds a place now, in this process                       |
+| `limitwell_waiting`         | Gauge     | `limiter`, `limit`            | Requests that wait now, in this process                            |
+| `limitwell_notices_total`   | Counter   | `limiter`, `code`             | [Notices](notices.md), also those that the log left out            |
 
 `limiter` is the `name` from [`defineLimits()`](settings.md#definelimits). No label ever holds a caller.
 
 A request that passes three limits counts at each of them. So don't add up all limits to count your requests.
 
-`memory()` answers at once, so `limitwell_store_seconds` has nothing to show for it.
+For alerts, use `limitwell_decisions_total`. It begins at 0 for each outcome, while `limitwell_refused_total` has no line before the first refusal of its kind. A refusal has no `limit` there if the caller left, or your app is closing.
+
+`memory()` answers at once, so `limitwell_store_seconds` has nothing to show for it. While your store is away, it has only the few requests that still asked it.
 
 A request to your web framework that only meets rates and quotas holds no place, so `limitwell_held_seconds` leaves it out. How long those take is a question for your own metrics.
 
 ## Outcomes
 
-| Outcome                 | What the limit did                                     |
-| ----------------------- | ------------------------------------------------------ |
-| `Outcome.PASSED`        | It had room, even if another limit refused the request |
-| `Outcome.WAITED`        | The request passed after a wait                        |
-| `Outcome.REFUSED`       | It had no room, or refuses while the store is away     |
-| `Outcome.WOULD_REFUSE`  | It had no room, but it only reports                    |
-| `Outcome.SKIPPED`       | It wasn't for this caller, or limits are switched off  |
-| `Outcome.WITHOUT_STORE` | The store was away, and the request passed             |
+| Outcome                 | What the limit did                                      |
+| ----------------------- | ------------------------------------------------------- |
+| `Outcome.PASSED`        | It had room, even if another limit refused the request  |
+| `Outcome.WAITED`        | The request passed after a wait                         |
+| `Outcome.REFUSED`       | It had no room, or refuses while the store is away      |
+| `Outcome.WOULD_REFUSE`  | It had no room, but it only reports                     |
+| `Outcome.SKIPPED`       | It wasn't for this caller, or limits are switched off   |
+| `Outcome.WITHOUT_STORE` | The store was away, and this limit let the request pass |
 
 ## Observers
 
@@ -131,14 +134,14 @@ The request waits while your function runs, so keep it short. If it throws, your
 
 ### A decision
 
-| Field      | Type              | What it is                                                                             |
-| ---------- | ----------------- | -------------------------------------------------------------------------------------- |
-| `limiter`  | `string`          | The `name` from `defineLimits()`                                                       |
-| `ok`       | `boolean`         | Whether the request can go ahead. `true` also when a limit with `LOG_ONLY` had no room |
-| `reason`   | `Reason`          | [Why not](calls.md#reasons), if it can't                                               |
-| `limits`   | `LimitDecision[]` | [What each limit did](#what-each-limit-did)                                            |
-| `waitedMs` | `number`          | How long the request waited                                                            |
-| `storeMs`  | `number`          | How long it spent in the store. 0 with `memory()`                                      |
+| Field      | Type              | What it is                                                                                   |
+| ---------- | ----------------- | -------------------------------------------------------------------------------------------- |
+| `limiter`  | `string`          | The `name` from `defineLimits()`                                                             |
+| `ok`       | `boolean`         | Whether the request can go ahead. `true` also when a limit with `LOG_ONLY` had no room       |
+| `reason`   | `Reason`          | [Why not](calls.md#reasons), if it can't                                                     |
+| `limits`   | `LimitDecision[]` | [What each limit did](#what-each-limit-did)                                                  |
+| `waitedMs` | `number`          | How long the request waited                                                                  |
+| `storeMs`  | `number`          | How long it spent in the store. 0 with `memory()`, and when the store was away and not asked |
 
 ### What each limit did
 

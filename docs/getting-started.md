@@ -4,7 +4,7 @@
 pnpm add limitwell
 ```
 
-You need Node 22.13 or later. Limitwell works with `import` and `require`, and with TypeScript 5.6 or newer.
+You need Node 22.13 or later. Limitwell works with `import` and `require`, and with TypeScript 5.6 or newer. With `"module": "nodenext"` and no `"type": "module"` in your `package.json`, you need TypeScript 5.8 or newer.
 
 ## Set a limit
 
@@ -33,7 +33,7 @@ for (const request of [1, 2, 3, 4, 5, 6]) {
 }
 ```
 
-It prints:
+Run it with `node app.ts`, and it prints:
 
 ```text
 1 go ahead
@@ -78,7 +78,7 @@ export const limits = defineLimits(
 
 `app` keeps your counts apart from those of other apps in the same Redis. [Share counts in Redis](stores/redis.md) says why the other two settings are there.
 
-The rest of your code stays as it is.
+The rest of your code stays as it is. `app.ts` now keeps running after its last line, because it stays connected to Redis.
 
 ## Next steps
 

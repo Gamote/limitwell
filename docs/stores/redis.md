@@ -24,7 +24,7 @@ export const limits = defineLimits(
 
 Every key begins with the name of your `app` in braces, such as `{shop}:`, so several apps can share one Redis. Give your test system another name.
 
-Keep the `error` listener. Without one, ioredis writes a whole stack trace at every attempt to connect.
+Keep the `error` listener. Without one, ioredis writes the error with its stack trace at every attempt to connect.
 
 Keep `socketTimeout` too. A server can vanish and leave its connections open, as when its machine fails. The client then connects again after 15 seconds. Without it, each of your servers counts alone until the system gives the old connection up, which takes [15 minutes or more on Linux](https://www.kernel.org/doc/html/latest/networking/ip-sysctl.html). iovalkey takes the same settings.
 
@@ -92,7 +92,7 @@ appendonly yes
 
 [`noeviction`](https://redis.io/docs/latest/develop/reference/eviction/) stops Redis from dropping counts when its memory is full. A Redis that you use as a cache usually does drop them, so give your limits one of their own.
 
-If one Redis has to do both, set `allkeys-lru`, which drops what nobody has used for the longest time. Never set a policy that begins with `volatile-`. Those drop only keys that end by themselves, and all of your limits do. When a count was dropped, your log says [`STORE_FORGETS`](../reference/notices.md#store-forgets).
+If one Redis has to do both, set `allkeys-lru`, which drops what nobody has used for the longest time. Never set a policy that begins with `volatile-`. Those drop only keys that end by themselves, and all of your limits do. With any policy but `noeviction`, your log says [`STORE_FORGETS`](../reference/notices.md#store-forgets) after the first request, since counts can be dropped. When one was, it says so only for the place of work or of an attempt that still runs.
 
 [`appendonly`](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/) keeps the counts through a restart. Quotas and long blocks need it, and a limit of a minute can do without. If your Redis has data already, [switch it on while Redis runs](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/#how-i-can-switch-to-aof-if-im-currently-using-dumprdb-snapshots). With a new configuration file and a restart you can lose that data.
 

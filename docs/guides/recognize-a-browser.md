@@ -30,7 +30,9 @@ export function knownBrowser(cookie: string, account: string) {
 }
 
 function sign(id: string, account: string) {
-  return createHmac("sha256", `${secret}`).update(`${id} ${account}`).digest("base64url");
+  return createHmac("sha256", `${secret}`)
+    .update(JSON.stringify([id, account]))
+    .digest("base64url");
 }
 ```
 
@@ -91,6 +93,6 @@ Pass the cookie of the request to `signIn` as `cookie`. After a right password, 
 | `Secure`   |            | It's sent only over HTTPS                   |
 | `SameSite` | `Strict`   | Other websites can't make a browser send it |
 | `Path`     | `/login`   | Only your login gets it                     |
-| `Max-Age`  | `31536000` | It lasts for a year                         |
+| `Max-Age`  | `31536000` | It lasts for a year, counted in seconds     |
 
 Use the same `account` as in `signIn`, in lower case and without spaces.

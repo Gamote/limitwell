@@ -41,11 +41,11 @@ Each address gets 100 requests in any minute. [`addressKey`](../guides/identify-
 
 Keep the `catch`. An error that nobody catches [ends your whole server](https://nodejs.org/api/process.html#event-unhandledrejection).
 
-In the examples below, `defineLimits` goes to the top of the file, once and together with your first limits. What stands below it goes into `handle`. Limits that you define in there would begin at zero with each request.
+In the examples below, `defineLimits` goes to the top of the file, once and together with your first limits. What stands below it goes into `handle`, in place of `response.end("hello")` unless the example says otherwise. Limits that you define in there would begin at zero with each request.
 
 ## Signed-in users
 
-Find the user first. Give users a limit of their own, and visitors a larger number, since a whole office can share one address:
+Find the user first. These lines replace the first `const answer`. Give users a limit of their own, and visitors a larger number, since a whole office can share one address:
 
 <!-- ts
 import type { IncomingMessage } from "node:http";
@@ -86,6 +86,8 @@ if (request.method === "POST" && request.url === "/invite") {
   const answer = await limits.take({ invites: addressKey(ip) });
   if (answer.ok) await sendInvite();
   response.writeHead(answer.ok ? 200 : 429).end();
+} else {
+  response.end("hello");
 }
 ```
 
@@ -94,25 +96,32 @@ if (request.method === "POST" && request.url === "/invite") {
 `concurrency` limits how much runs at the same time. Wrap the work in `run`, and its place is free again when the work ends. For someone who is signed in, pass their ID, or an office shares the two places:
 
 <!-- ts
-import type { ServerResponse } from "node:http";
-import { addressKey, concurrency, defineLimits } from "limitwell";
+import type { IncomingMessage, ServerResponse } from "node:http";
+declare const request: IncomingMessage;
 declare const response: ServerResponse;
 declare const ip: string;
 declare function makeExport(signal: AbortSignal): Promise<string>;
 -->
 ```ts
+import { finished } from "node:stream";
+import { addressKey, concurrency, defineLimits } from "limitwell";
+
 const limits = defineLimits({
   exports: concurrency(2),
 });
 
-const left = new AbortController();
-response.on("close", () => left.abort());
+if (request.url === "/export") {
+  const left = new AbortController();
+  finished(response, () => left.abort());
 
-const answer = await limits.run({ exports: addressKey(ip) }, (held) => makeExport(held.signal), {
-  signal: left.signal,
-});
-response.writeHead(answer.ok ? 200 : 429);
-response.end(answer.ok ? answer.value : "Your last exports are still running");
+  const answer = await limits.run({ exports: addressKey(ip) }, (held) => makeExport(held.signal), {
+    signal: left.signal,
+  });
+  response.writeHead(answer.ok ? 200 : 429);
+  response.end(answer.ok ? answer.value : "Your last exports are still running");
+} else {
+  response.end("hello");
+}
 ```
 
 The two signals stop the work when the caller leaves. Stopped work throws an error, and so does `run`. The `catch` at the top of this page takes care of it.

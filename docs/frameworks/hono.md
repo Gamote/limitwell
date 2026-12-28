@@ -95,11 +95,12 @@ Send `Retry-After` here too, as in the first example. A route that you declare a
 <!-- ts
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { Hono } from "hono";
-import { addressKey, concurrency, defineLimits } from "limitwell";
 const app = new Hono();
 declare function makeExport(signal: AbortSignal): Promise<string>;
 -->
 ```ts
+import { addressKey, concurrency, defineLimits } from "limitwell";
+
 const limits = defineLimits({
   exports: concurrency(2),
 });

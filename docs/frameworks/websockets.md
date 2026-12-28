@@ -29,7 +29,10 @@ server.on("upgrade", async (request, socket, head) => {
   socket.on("error", () => socket.destroy());
 
   const held = await limits.hold({ connections: addressKey(request.socket.remoteAddress ?? "") });
-  if (!held.ok) return socket.end("HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\n\r\n");
+  if (!held.ok) {
+    const refusal = "HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\n\r\n";
+    return socket.end(refusal, () => socket.destroy()); // or the visitor could keep it open
+  }
 
   if (socket.destroyed) return held.end(); // the visitor has left meanwhile
   socket.on("close", () => held.end());
@@ -45,9 +48,10 @@ Browsers don't tell the page about the 429, only that the connection failed. So 
 
 ## Messages
 
-Check each message. All connections of a caller share the count:
+Check each message. All connections of a caller share the count. This is the file that you start:
 
 ```ts
+// app.ts
 import { addressKey } from "limitwell";
 import { limits, sockets } from "./server.ts";
 
@@ -69,13 +73,14 @@ Close the connection rather than sending a warning for each message. Someone who
 
 ## Dead connections
 
-A phone that loses its network doesn't close its connection, which then keeps its place. Ping every 30 seconds, and cut off whoever hasn't answered the last one:
+A phone that loses its network doesn't close its connection, which then keeps its place. Ping every 30 seconds, and cut off whoever hasn't answered the last one. Add this to `app.ts`:
 
 <!-- ts
-import type { WebSocket } from "ws";
 import { sockets } from "./server.ts";
 -->
 ```ts
+import type { WebSocket } from "ws";
+
 const alive = new WeakSet<WebSocket>();
 
 sockets.on("connection", (ws) => {

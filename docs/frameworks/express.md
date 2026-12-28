@@ -104,11 +104,12 @@ Send `Retry-After` here too, as in the first example. A route that you declare a
 
 <!-- ts
 import express from "express";
-import { addressKey, concurrency, defineLimits } from "limitwell";
 const app = express();
 declare function makeExport(): Promise<string>;
 -->
 ```ts
+import { addressKey, concurrency, defineLimits } from "limitwell";
+
 const limits = defineLimits({
   exports: concurrency(2),
 });
@@ -175,9 +176,11 @@ const limits = defineLimits({ exports: concurrency(2) });
 declare function makeExport(signal: AbortSignal): Promise<string>;
 -->
 ```ts
+import { finished } from "node:stream";
+
 app.get("/export", async (req, res) => {
   const left = new AbortController();
-  res.on("close", () => left.abort());
+  finished(res, () => left.abort());
 
   try {
     const answer = await limits.run(

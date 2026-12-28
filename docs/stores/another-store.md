@@ -101,13 +101,13 @@ When `signal` is aborted, the request has gone on without your store. The call s
 Some databases have no transactions, or can't lock a key that has no row. Look for a write that saves all rows of a request together, or none if one of them has changed since you read it, also one that wasn't there yet. Then try until it succeeds:
 
 <!-- ts
-import { defineStore } from "limitwell/store";
 interface Row { value: string; version: number }
 declare function read(keys: readonly string[]): Promise<{ now: number; rows: (Row | undefined)[] }>;
 declare function saveIfUnchanged(rows: unknown, changed: unknown): Promise<boolean>;
 -->
 ```ts
 import { setTimeout } from "node:timers/promises";
+import { defineStore } from "limitwell/store";
 
 export const store = defineStore({
   name: "My database",
@@ -142,13 +142,13 @@ Every app needs a table of its own. Two apps with limits of the same name would 
 
 `key` holds letters, digits and a few signs, mostly fewer than 100. Your callers are in it as a hash, which isn't a secret: whoever can read the table can try out every address and compare. Small and large letters have to be different.
 
-`value` is a few hundred characters for most limits. At a limit on open work it grows with the work that one caller has open, by about 37 characters each. Use a type without a small limit, since a text that is cut off can't be read again.
+`value` is a few hundred characters for most callers, and up to about 2,000 for a busy one. At a limit on open work it grows with the work that one caller has open, by about 37 characters each. Use a type without a small limit, since a text that is cut off can't be read again.
 
 Delete a row once its `until` is over, and never before. You can take your time, since what is still there counts no more. But nobody else deletes it, so without a clean-up the table only grows. If your database can do it by itself, let it keep each row for `until` minus the time that you gave `decide`, which is always more than 0, and delete those with an empty `value`.
 
 ## Test it
 
-Limitwell brings the tests that its own stores pass. They work with any test runner:
+Limitwell brings the tests that its own stores pass. They work with any test runner. If yours stops a test after a few seconds, as Vitest does after five, give each one a minute. The one in Node needs no setting:
 
 ```ts
 // sqlite.test.ts

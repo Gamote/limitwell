@@ -38,7 +38,7 @@ export class LimitsGuard implements CanActivate {
 }
 ```
 
-And register it for the whole app:
+And register it for the whole app, in the `providers` of your module:
 
 <!-- ts
 // app.controller.ts
@@ -132,7 +132,7 @@ export class InvitesController {
 }
 ```
 
-To send `Retry-After` here too, take `@Res({ passthrough: true }) response` as a second parameter, and set it as the guard does.
+To send `Retry-After` here too, take `@Res({ passthrough: true }) response: Response` as a second parameter, with the type from `express`, and set it as the guard does.
 
 ## Slow work
 
@@ -158,7 +158,7 @@ export class ExportsController {
 
 ## A login
 
-Call `signIn` from [Protect a login](../guides/protect-a-login.md) in your controller:
+Call `signIn` from [Protect a login](../guides/protect-a-login.md) in your controller. In the imports that you copy from there, write `.js` in place of `.ts`:
 
 <!-- ts
 import { Body, Controller, HttpException, Ip, Post } from "@nestjs/common";
@@ -212,6 +212,7 @@ import { limits } from "./limits.js";
 declare function makeExport(signal: AbortSignal): Promise<string>;
 -->
 ```ts
+import { finished } from "node:stream";
 import type { Response } from "express";
 
 @Controller()
@@ -219,7 +220,7 @@ export class ExportsController {
   @Get("export")
   async export(@Ip() ip: string, @Res({ passthrough: true }) response: Response) {
     const left = new AbortController();
-    response.on("close", () => left.abort());
+    finished(response, () => left.abort());
 
     try {
       const answer = await limits.run(
@@ -254,7 +255,7 @@ export class CloseLimits implements OnApplicationShutdown {
 }
 ```
 
-When your platform stops the app, Nest answers the open requests first, and then closes the limits.
+When your platform stops the app, Nest answers the open requests first, and then closes the limits. On Fastify, give `app.listen` [an address](fastify.md#stop-your-app) too, or it breaks some of them off.
 
 ## Go further
 

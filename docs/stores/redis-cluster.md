@@ -60,7 +60,7 @@ client.on("error", (error) => console.error("Redis:", error.message || "no conne
 await client.connect();
 ```
 
-Without `minimizeConnections`, your app can't start while one of the servers is missing. Without `pingInterval` and `socketTimeout`, it can take 15 minutes or more here too until the client notices that a server has vanished. Without `reconnectStrategy`, the client never connects again to a server that has said nothing for three seconds, also when that server is fine again. A user, a password or TLS belongs under `defaults` as well.
+Without `minimizeConnections`, your app can't start while a server is missing that no replica has replaced. Without `pingInterval` and `socketTimeout`, it can take 15 minutes or more here too until the client notices that a server has vanished. Without `reconnectStrategy`, the client never connects again to a server that has said nothing for three seconds, also when that server is fine again. A user, a password or TLS belongs under `defaults` as well.
 
 This client tries `connect()` only once. If no server answers, the last line throws, and your app doesn't start.
 
@@ -68,7 +68,7 @@ Each [set of limits](redis.md#several-sets-of-limits) needs a node-redis client 
 
 ## When a server dies
 
-When the Redis server with your counts dies, each server of your app counts alone until a replica has taken over, and a few seconds longer. If it vanishes without closing its connections, add up to ten seconds, or up to twenty-five if your app gets only one request every few seconds.
+When the Redis server with your counts dies, each server of your app counts alone until a replica has taken over, and a few seconds longer, or up to fifteen if your app gets only one request every few seconds. If the server vanishes without closing its connections, add up to ten seconds.
 
 ## When you move slots
 

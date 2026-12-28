@@ -3,7 +3,7 @@
 Limit how much each user of your Fastify app can do, with [Limitwell](https://github.com/Gamote/limitwell#readme).
 
 ```sh
-pnpm add limitwell @limitwell/fastify
+pnpm add limitwell @limitwell/fastify fastify
 ```
 
 ```ts

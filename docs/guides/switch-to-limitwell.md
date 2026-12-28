@@ -70,6 +70,6 @@ If one address has nearly all refusals, it's probably your proxy. [Tell your app
 
 ## 3. Switch
 
-Take the old limiter and `LOG_ONLY` out in the same release. Everyone has their full number once more, as after a restart. To go back, put both in again.
+Take the old limiter and `LOG_ONLY` out in the same release. In memory, everyone has their full number once more, as after a restart. A store keeps what it counted while you watched, so whoever is over the number is refused at once. To go back, put both in again.
 
 If your clients read the body or the headers of a refusal, check that [they still understand it](tell-your-callers.md).

@@ -126,13 +126,14 @@ Other options go beside it: `{ ...protect.route({ invites: ip }), schema }`.
 <!-- ts
 import { fastifyLimits, ip } from "@limitwell/fastify";
 import Fastify from "fastify";
-import { concurrency, defineLimits } from "limitwell";
 const app = Fastify();
 const plugin = () => fastifyLimits(limits);
 declare const protect: ReturnType<typeof plugin>;
 declare function makeExport(signal: AbortSignal | undefined): Promise<string>;
 -->
 ```ts
+import { concurrency, defineLimits } from "limitwell";
+
 const limits = defineLimits({
   exports: concurrency(2),
 });
@@ -146,7 +147,7 @@ app.get("/export", protect.route({ exports: ip }), async (request, reply) => {
 });
 ```
 
-The signal stops the work when the caller leaves. Write such a handler as an `async` function that returns its answer, so that the plugin sees when it ends. If it waits for `reply`, or returns a stream, a caller who reads nothing can keep the place for up to [`longestWork`](../reference/settings.md#definelimits).
+The signal stops the work when the caller leaves. Write such a handler as an `async` function that returns its answer, so that the plugin sees when it ends. If it waits for `reply`, or returns a stream, a caller who reads nothing can keep the place for up to twice [`longestWork`](../reference/settings.md#definelimits).
 
 Work beside the answer, as in `await Promise.all([reply, work()])`, can lose its place as soon as the caller leaves. Count such work by itself, with [`limits.run()`](../reference/calls.md#limitsrun).
 
@@ -155,7 +156,7 @@ Work beside the answer, as in `await Promise.all([reply, work()])`, can lose its
 If your handler returns a stream, its place is free when the stream closes.
 
 - If you write the stream yourself, make it with [`Readable.from`](https://nodejs.org/api/stream.html#streamreadablefromiterable-options). That one closes only when its work has stopped
-- Return a web stream as it is. `Readable.fromWeb` can give the place back while the work goes on
+- Return a web stream as it is, and pass `protect.held(request)?.signal` to what fills it, such as `fetch`. If that doesn't stop at once, its place stays taken for 30 seconds after the caller has left. Don't pass the stream through `Readable.fromWeb`, which can give the place back while the work goes on
 
 ## A login
 
@@ -264,6 +265,8 @@ process.once("SIGTERM", async () => {
   process.exit(0);
 });
 ```
+
+Give `listen` a `host`: `"127.0.0.1"` if your proxy runs on the same machine, or `"0.0.0.0"` if other machines connect to your app. Without one, Fastify doesn't wait for open requests to `127.0.0.1`.
 
 If you have several sets of limits, such as one for [a login](#a-login), close them at the same time, with `Promise.all`. One after the other could take longer than the 20 seconds. [Your platform has to wait that long](../guides/go-to-production.md#stop-without-breaking-off-work) too.
 

@@ -70,7 +70,7 @@ Test your own part, and not whether Limitwell can count:
 - After five wrong passwords, the right one is refused too. Take a new email for each such test, since [the limits of `signIn`](protect-a-login.md) are the same for all
 - Your health check is never refused
 
-And send one request to every route while your own [`log`](../reference/notices.md#a-notice) collects what Limitwell says. It reports mistakes, such as a caller without a name, or an answer that your code never looks at. An empty list is what you want.
+And send one request to every route while your own [`log`](../reference/notices.md#a-notice) collects what Limitwell says. It reports mistakes, such as a caller without a name, or an answer that your code never looks at. An empty list is what you want. Read it 21 seconds after the last request, since it can take Limitwell 20 to say that nobody looked at an answer.
 
 ## Tests about something else
 

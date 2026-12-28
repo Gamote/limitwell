@@ -19,7 +19,7 @@ const answer = await limits.run({ wrongCodes: "ada" }, () => isRightCode("ada", 
   failed: (isRight) => !isRight,
 });
 
-if (!answer.ok) console.log(`Try again in ${answer.retryAfterSeconds} seconds`);
+if (!answer.ok) console.log("Too many wrong codes. Try again later");
 else console.log(answer.value ? "Welcome" : "Wrong code");
 ```
 

@@ -20,6 +20,8 @@ export async function download(userId: string, path: string, response: ServerRes
 
 `pipeline` ends when the last byte is through. If the caller leaves before that, it throws, and so does `download`. Catch that in your route, since someone who leaves isn't an error. The place is free again either way.
 
+Check that the file exists before you call `download`. When `pipeline` fails, it closes the connection, so your route can't answer any more.
+
 Without `longestWork`, a file that takes longer than 15 minutes is cut off. If you collect metrics, [give them longer ranges](../reference/metrics.md#buckets) as well.
 
 ## Uploads
@@ -73,7 +75,7 @@ const bytes = Number(request.headers["content-length"] ?? 100_000_000);
 const answer = await limits.take({ megabytes: "ada" }, { cost: { megabytes: bytes / 1_000_000 } });
 ```
 
-A caller can leave the header out, so this counts the largest size that you allow.
+A caller can leave the header out, so this counts the largest size that you allow. [A cost is rounded up](../limits/costs.md), so a tiny file counts as a whole megabyte. If most of yours are small, count kilobytes.
 
 ## Go further
 

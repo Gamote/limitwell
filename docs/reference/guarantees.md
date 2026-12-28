@@ -18,7 +18,7 @@ With a [`burst`](settings.md#burst), it's the size plus the burst minus 1 in any
 - Limits that you check in one call count a request all, or not at all
 - A request that is sent to the store twice, because the connection broke, counts once, if it arrives again within two minutes
 - Whoever waits for `retryAfterMs` gets in, unless another request of the same caller is faster
-- Running work keeps its place until it ends, or until [`longestWork`](settings.md#definelimits) is over
+- Running work keeps its place until it ends, or until [`longestWork`](settings.md#definelimits) is over. On Fastify, a stream that nobody reads can keep it for up to twice that
 
 From a size of 128 on, a request counts a little longer than the period, by up to a 120th of it. For a minute, that is half a second. So if a job sends the whole size at once at the start of each minute, every second batch is refused. [A shorter period](../guides/offer-plans.md#if-you-promise-a-number) lets them all in.
 

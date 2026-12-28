@@ -75,6 +75,8 @@ const limits = defineLimits({
 const answer = await limits.run({ orders: everyone, openOrders: everyone }, () => fetch(url));
 ```
 
+At `openOrders`, ten calls run and 20 more wait. Any others are refused at once. For a longer line, set [`maxWaiting`](../reference/settings.md#overlimit).
+
 ## Go further
 
 - [Keep to their number while your store is away](../stores/README.md#when-the-store-is-away)

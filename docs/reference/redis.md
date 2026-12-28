@@ -69,12 +69,12 @@ const store = redis(send, { app: "shop" });
 
 [Share counts in Redis](../stores/redis.md) has the settings that a client needs. These others change how Limitwell counts:
 
-| Setting                      | Client                            | What it does to your counts                                                                                   |
-| ---------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `commandTimeout`             | ioredis, iovalkey                 | Make it longer than the [`deadline`](#redis), or a request that was refused can stay counted                  |
-| `timeout`                    | node-redis, with `rejectInFlight` | The same                                                                                                      |
-| `maxRetriesPerRequest: null` | [ioredis][reconnect], iovalkey    | A request can count twice if the connection broke while it was on its way, and Redis was away for two minutes |
-| `enableOfflineQueue: false`  | ioredis, iovalkey                 | Each server counts the first requests alone, until the client is connected                                    |
+| Setting                      | Client                            | What it does to your counts                                                                                                                                                               |
+| ---------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `commandTimeout`             | ioredis, iovalkey                 | Make it longer than the [`deadline`](#redis), or a request that was refused can stay counted                                                                                              |
+| `timeout`                    | node-redis, with `rejectInFlight` | The same                                                                                                                                                                                  |
+| `maxRetriesPerRequest: null` | [ioredis][reconnect], iovalkey    | A request can count twice if the connection broke while it was on its way, and Redis was away for two minutes. Behind a proxy that takes connections meanwhile, the default does this too |
+| `enableOfflineQueue: false`  | ioredis, iovalkey                 | Each server counts the first requests alone, until the client is connected                                                                                                                |
 
 [reconnect]: https://github.com/redis/ioredis#auto-reconnect
 
@@ -90,7 +90,7 @@ await client.connect();
 
 If Redis can't be reached at that moment, the last line throws, and your app doesn't start.
 
-`socketTimeout` also concerns the commands of your own app on the same client. When Redis says nothing for that long, ioredis and iovalkey connect again and send them once more, so an `INCR` of yours can count twice. A shorter time makes that likelier. Limitwell counts each of its requests once.
+`socketTimeout` also concerns the commands of your own app on the same client. When Redis says nothing for that long, ioredis and iovalkey connect again and send them once more, so an `INCR` of yours can count twice. A shorter time makes that likelier. Limitwell counts each of its requests once, except in the case in the table above.
 
 ## Rights in Redis
 
@@ -104,7 +104,7 @@ ACL SETUSER limits on >a-long-password resetkeys ~{shop}:* -@all +eval +evalsha 
 
 Then [save the user](https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/#use-an-external-acl-file), or it's gone when Redis restarts.
 
-For a cluster, add `+cluster|slots +cluster|info +asking`. Its client finds the servers with the first two and needs the third while slots move.
+For a cluster, add `+cluster|slots +cluster|info +asking`. Its client finds the servers with the first two and needs the third while slots move. Without that one, ioredis can end your app at that moment.
 
 ## What is stored in Redis
 

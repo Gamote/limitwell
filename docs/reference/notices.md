@@ -8,7 +8,7 @@ limitwell ANSWER_NOT_READ at "perUser": nobody looked at `ok` in the answer of t
 
 If your limits have a [`name`](settings.md#definelimits), it stands there too: `at "perUser" in "login"`.
 
-Each kind is written as soon as Limitwell is sure, and then at most once an hour for the same limit and route. For `ANSWER_NOT_READ` that takes ten seconds, and for `NOT_USED` up to ten minutes. When a notice comes again, the end of the line says how often it has happened since: `(99 times since the last line)`. When your store or `override` changes back and forth, the last line about it is true after a minute at most. Find the code here:
+Each kind is written as soon as Limitwell is sure, and then at most once an hour for the same limit and route. For `ANSWER_NOT_READ` that takes 10 to 20 seconds, and for `NOT_USED` up to ten minutes. When a notice comes again, the end of the line says how often it has happened since: `(99 times since the last line)`. When your store or `override` changes back and forth, the last line about it is true after a minute at most. Find the code here:
 
 | Your store and your settings                    | Callers and requests                                            | Work and switches                         |
 | ----------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------- |
@@ -50,6 +50,7 @@ The store has lost counts, or can lose them. Those callers begin at zero.
 | Redis drops keys when its memory is full      | [Set `maxmemory-policy` to `noeviction`](../stores/redis.md#set-up-redis)         |
 | Redis came back without its counts            | [Let it keep its data on disk](../stores/redis.md#set-up-redis)                   |
 | The place of work, or of an attempt, was lost | Check whether Redis was restarted, or a replica took over                         |
+| The store is away, and too many callers came  | Bring it back                                                                     |
 | The memory store is full                      | Raise [`maxCallers`](settings.md#memory), or [share a store](../stores/README.md) |
 
 Limitwell looks for lost counts after Redis was away or was restarted. After a `FLUSHALL`, your log names the lost places of open work and of attempts at first. It names the lost counts only after the next time that Redis was away.
@@ -71,7 +72,7 @@ Limitwell couldn't find out the size of a limit for a caller.
 
 The function that says [on which day a quota begins](../limits/quota.md#begin-on-a-day-of-each-customer) threw, or returned no day that Limitwell can use. Until you correct it, that caller's quota begins as it does without `begins`: a month on the 1st, a week on Monday, and a year on January 1st.
 
-- Return a `Date`, or a text such as `"2026-01-31"`. A time needs its offset, as in `"2026-01-31T10:00:00Z"`
+- Return a `Date`, or a text such as `"2026-01-31"`. A time needs its offset, as in `"2026-01-31T10:00:00Z"`, and a day before 1971 has to be a text without a time
 - If the message names a day in 1970, your date was made from seconds, which have to be multiplied by 1000, or from an empty field
 - If a customer has no such day, return the one that counts for them
 
@@ -99,13 +100,15 @@ if (!answer.ok) return;
 
 If you only want to count, write `void answer.ok`.
 
+If the message says that the work was refused, it comes from `run` or `hold`, and your code didn't notice. The limit works, but nobody was told. Look at `ok` there too.
+
 ### `CALLER_MISSING` <a name="caller-missing"></a>
 
-You named no caller, such as `undefined` or an empty text, or one that looks like a mistake, such as `"undefined"`. All requests like that count as one caller. In the Fastify plugin, a request without any name counts by its address instead.
+You named no caller, such as `undefined` or an empty text, or one that looks like a mistake, such as `"undefined"`. All requests without a name count as one caller, and a text such as `"undefined"` counts as the caller of that name. In the Fastify plugin, a request without any name counts by its address instead.
 
 Find out why the name is missing. If the limit isn't for such a request, write [`skip`](settings.md#everyone-and-skip).
 
-If the message is about an address that can't be read, look at [how you find it](../guides/identify-callers.md#ip-addresses).
+In the Fastify plugin, the message can also be about an address that can't be read. Then look at [how you find it](../guides/identify-callers.md#ip-addresses).
 
 ### `CALLER_IS_RAW_IPV6` <a name="caller-is-raw-ipv6"></a>
 
@@ -160,7 +163,7 @@ A request that none of your functions can name counts by `ip` all the same, so t
 
 ### `COST_UNUSABLE` <a name="cost-unusable"></a>
 
-A cost is missing, is no number, names no unit, or is in a unit that no limit counts. The message says what counted instead. Correct the [`cost`](calls.md#limitstake), or what you pass to [`setCost`](calls.md#what-you-hold).
+A cost is missing, is no number or is below 0, or `setCost` got one without a unit that a limit counts. The message says what counted instead, or that the request is refused. Correct the [`cost`](calls.md#limitstake), or what you pass to [`setCost`](calls.md#what-you-hold).
 
 ### `NEVER_FITS` <a name="never-fits"></a>
 

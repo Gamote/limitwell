@@ -110,7 +110,7 @@ export const config = { matcher: "/api/:path*" };
 
 Then take the same limit out of the route handlers, or each request counts twice. If your `matcher` names pages too, every link that Next.js loads ahead counts as well.
 
-An older Next.js ignores `proxy.ts`, and then nothing is limited. [Its page](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#version-history) says from which version it works, and what came before. Limitwell needs Node there too, so add `runtime: "nodejs"` to `config`.
+An older Next.js ignores `proxy.ts`, and then nothing is limited. [Its page](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#version-history) says from which version it works, and what came before. In the older `middleware.ts`, Limitwell needs `runtime: "nodejs"` in `config`. Leave that out in `proxy.ts`, or Next.js doesn't build your app.
 
 ## Slow work
 
@@ -148,7 +148,7 @@ The two signals stop the work when the caller leaves. A handler that streams its
 
 ## A login
 
-Call `signIn` from [Protect a login](../guides/protect-a-login.md) in a server action. Leave the `.ts` out of the imports that you copy from there:
+Call `signIn` from [Protect a login](../guides/protect-a-login.md) in a server action. Leave the `.ts` out of the imports that you copy from there, and [give the login your store](../guides/protect-a-login.md#with-several-servers), since memory isn't enough here either. For that, write `export const store = redis(client, { app: "shop" })` in `lib/limits.ts`, and use it for both:
 
 <!-- ts
 // lib/sign-in.ts

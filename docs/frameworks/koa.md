@@ -98,11 +98,12 @@ Send `Retry-After` here too, as in the first example. A route that you declare a
 
 <!-- ts
 import Router from "@koa/router";
-import { addressKey, concurrency, defineLimits } from "limitwell";
 const router = new Router();
 declare function makeExport(): Promise<string>;
 -->
 ```ts
+import { addressKey, concurrency, defineLimits } from "limitwell";
+
 const limits = defineLimits({
   exports: concurrency(2),
 });
@@ -168,9 +169,11 @@ const limits = defineLimits({ exports: concurrency(2) });
 declare function makeExport(signal: AbortSignal): Promise<string>;
 -->
 ```ts
+import { finished } from "node:stream";
+
 router.get("/export", async (ctx) => {
   const left = new AbortController();
-  ctx.res.on("close", () => left.abort());
+  finished(ctx.res, () => left.abort());
 
   try {
     const answer = await limits.run(

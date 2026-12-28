@@ -18,8 +18,8 @@ const limits = defineLimits(
   { observe: [prometheus(registry)] },
 );
 
-await limits.take({ perUser: "ada" });
-console.log(await registry.metrics());
+const answer = await limits.take({ perUser: "ada" });
+console.log(answer.ok, await registry.metrics());
 ```
 
 [Watch your limits](https://github.com/Gamote/limitwell/blob/main/docs/guides/watch-your-limits.md) says which metrics deserve an alert, and [the reference](https://github.com/Gamote/limitwell/blob/main/docs/reference/metrics.md) lists all of them.

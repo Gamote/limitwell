@@ -53,7 +53,7 @@ Returns an answer. Check `ok` first:
 
 A refused request counts at none of its limits. If several refuse, `limit` is the one with the longest wait.
 
-`retryAfterSeconds` is up to a fifth longer than `retryAfterMs`, by a minute at most, so that callers don't all come back at once.
+`retryAfterSeconds` is `retryAfterMs` in whole seconds, rounded up, and then up to a fifth longer, so that callers don't all come back at once. That adds a minute at most, and up to a second when the wait is short.
 
 See also: [Use several limits](../limits/several-limits.md) in one call.
 
@@ -191,7 +191,7 @@ console.log(perUser?.left); // 100
 
 Returns [what is left](#what-is-left), for each limit by its name. Throws a [`StoreDownError`](#errors) while the store is away.
 
-Show the result to people, but don't decide by it. Another request can take the last place in between.
+Show the result to people, but don't decide by it. Another request can take the last place in between, and those who wait aren't counted.
 
 ## `limits.reset()`
 
@@ -304,11 +304,11 @@ You can call `setCost` as often as you like, and the last call counts. Until the
 
 `answer.limits` has an entry for each limit, by its name:
 
-| Field         | Type     | What it is                                                                                        |
-| ------------- | -------- | ------------------------------------------------------------------------------------------------- |
-| `size`        | `number` | The most that the limit holds at once: its size, or its `burst`                                   |
-| `left`        | `number` | How much more the caller can do now                                                               |
-| `fullAgainMs` | `number` | The time until all of it is there again. Missing for `concurrency`, and where others already wait |
+| Field         | Type     | What it is                                                                                             |
+| ------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `size`        | `number` | The most that the limit holds at once: its size, or its `burst`                                        |
+| `left`        | `number` | How much more the caller can do now                                                                    |
+| `fullAgainMs` | `number` | The time until all of it is there again. Missing for `concurrency`, and in a refusal while others wait |
 
 A limit that was skipped, decided without the store, or never asked because the request was refused before, has no entry. So write `answer.limits.perUser?.left`.
 
@@ -332,14 +332,14 @@ Treat a reason that you don't know like `OVER_LIMIT`, because the list can grow.
 
 A refusal is never thrown, and neither is a problem with your store. Only these are:
 
-| What happens                                                       | What you get       |
-| ------------------------------------------------------------------ | ------------------ |
-| Your own function in `run` throws                                  | The same error     |
-| You call `inspect` or `reset` while the store is away              | A `StoreDownError` |
-| You name no limit, one that doesn't exist, or one that can't do it | A `LimitError`     |
-| You write an option that doesn't exist, or a cost without its unit | A `LimitError`     |
+| What happens                                                                                   | What you get       |
+| ---------------------------------------------------------------------------------------------- | ------------------ |
+| Your own function in `run` throws                                                              | The same error     |
+| You call `inspect` or `reset` while the store is away                                          | A `StoreDownError` |
+| You name no limit, one that doesn't exist, or one that can't do it                             | A `LimitError`     |
+| You write an option that doesn't exist, or a cost whose unit is missing or counted by no limit | A `LimitError`     |
 
-TypeScript finds the last two before your app runs. The `cause` of a `StoreDownError` is the error of your store's client.
+TypeScript finds nearly all mistakes of the last two kinds before your app runs. The `cause` of a `StoreDownError` is the error of your store's client.
 
 ## For packages that connect a framework
 

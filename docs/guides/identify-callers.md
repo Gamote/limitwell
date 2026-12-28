@@ -64,7 +64,7 @@ export async function statusFor(ip: string, sent: string) {
 
 Count by the ID and not by the key, so that no secret ends up in your log.
 
-Keep the number of `wrongKeys` high, because Limitwell checks [no more keys of one address at once](../limits/failures.md#many-attempts-at-once) than that.
+Keep the number of `wrongKeys` high. After that many wrong keys, the right ones of that address are refused too, and Limitwell checks [no more of them at once](../limits/failures.md#many-attempts-at-once) than that.
 
 ## IP addresses
 
