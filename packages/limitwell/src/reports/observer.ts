@@ -43,7 +43,7 @@ export interface Decision {
   readonly limits: readonly LimitDecision[];
   /** From its arrival to its answer, for a request that had to wait. Else 0. */
   readonly waitedMs: number;
-  /** Time spent in calls to the store. 0 for `memory()`, which answers at once. */
+  /** Time spent in calls to the store. 0 for `memory()`, which answers at once, and when the store was away and not asked. */
   readonly storeMs: number;
 }
 

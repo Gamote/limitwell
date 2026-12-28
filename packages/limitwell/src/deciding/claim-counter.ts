@@ -68,6 +68,7 @@ export class ClaimCounter {
     // Until a late answer comes, the claim may have asked for more.
     const { parts } = claim;
     const number = numbers.next();
+    const wasAsked = !access.isAway;
     const began = monotonicMs();
     const limits = parts.map((part) =>
       claim.hasWaited ? limitWithWait(part, claim, began) : part.limit,
@@ -87,13 +88,13 @@ export class ClaimCounter {
       here = await this.#countHere(number, claim, error);
       return here;
     } finally {
-      this.#addStoreTime(claim, began);
+      this.#addStoreTime(claim, began, wasAsked);
     }
   }
 
-  /** None for `memory()`, which answers at once. */
-  #addStoreTime(claim: Claim, began: number): void {
-    if (this.#with.memory === undefined) claim.storeMs += monotonicMs() - began;
+  /** None for `memory()`, which answers at once, and none when the store was left alone. */
+  #addStoreTime(claim: Claim, began: number, wasAsked: boolean): void {
+    if (this.#with.memory === undefined && wasAsked) claim.storeMs += monotonicMs() - began;
   }
 
   #createCheck(number: number, limits: readonly StoreLimit[]): StoreCheck {
@@ -112,6 +113,7 @@ export class ClaimCounter {
     const { parts } = claim;
     const isAsked = access.canFail || !isNew(claim) ? () => true : mayRefuseAtOnce;
     const seen = { number: 0, admitted: false, mayBeInStore: false };
+    const wasAsked = !access.isAway;
     const began = monotonicMs();
     try {
       const answers = await access.inspect(parts.filter(isAsked).map(({ limit }) => limit));
@@ -127,7 +129,7 @@ export class ClaimCounter {
       const answers = await local.inspect(parts.filter(isCountedHere).map(({ here }) => here));
       return { ...seen, by, limits: spread(parts, answers, isCountedHere, LET_THROUGH) };
     } finally {
-      this.#addStoreTime(claim, began);
+      this.#addStoreTime(claim, began, wasAsked);
     }
   }
 

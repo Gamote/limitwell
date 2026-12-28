@@ -779,6 +779,25 @@ describe("an observer", () => {
     ]);
   });
 
+  it("gets no time in the store while that is left alone, since nobody asks it", async () => {
+    // Time goes on with each look at the clock, so that whatever is measured is more than 0.
+    const readClock = performance.now.bind(performance);
+    let looks = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => readClock() + ++looks / 1000);
+    const store = new BreakableStore();
+    const { limits, decisions } = openLimits({ store });
+    store.network = Network.NO_CONNECTION;
+    // The first finds out that the store is away.
+    for (const _ of [1, 2, 3]) void (await limits.take({ perUser: "ada" })).ok;
+    expect(store.calls).toHaveLength(1);
+    const held = [1, 2].map(() => follow(limits.hold({ open: "ada" })));
+    await pass(100);
+    expect(held[0]?.answer?.ok).toBe(true);
+    // The second waits, so this one only looks whether another limit refuses it.
+    void (await limits.hold({ open: "ada", perUser: "ada" })).ok;
+    expect(decisions.map(({ storeMs }) => storeMs > 0)).toEqual([true, false, false, false, false]);
+  });
+
   it("gets how long a request waited, and how much of it the store took", async () => {
     const store = new BreakableStore();
     store.answersAfterMs = 10;
