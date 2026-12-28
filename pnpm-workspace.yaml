@@ -7,12 +7,12 @@ catalog:
   "@fastify/cookie": ^11.1.6
   "@fastify/cors": ^11.4.3
   "@fastify/websocket": ^11.3.8
-  "@hono/node-server": ^2.1.13
+  "@hono/node-server": ^2.2.0
   "@koa/bodyparser": ^6.1.0
   "@koa/router": ^16.0.0
-  "@nestjs/common": ^12.7.4
-  "@nestjs/core": ^12.7.4
-  "@nestjs/platform-express": ^12.7.4
+  "@nestjs/common": ^12.7.6
+  "@nestjs/core": ^12.7.6
+  "@nestjs/platform-express": ^12.7.6
   "@prometheus-io/client": ^0.16.1
   "@types/express": ^5.0.6
   "@types/koa": ^3.0.6
@@ -22,7 +22,7 @@ catalog:
   # The oldest Fastify that our package runs on, only for its tests, which run with both. It has known
   # security holes. Nothing that we publish depends on it.
   fastify-oldest: npm:fastify@5.0.0
-  hono: ^5.0.4
+  hono: ^5.0.5
   ioredis: ^6.2.0
   iovalkey: ^0.4.0
   redis: ^6.4.0
