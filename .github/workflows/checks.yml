@@ -3,11 +3,14 @@
 name: Checks
 on:
   workflow_dispatch:
+  # For the release, which runs all of this first.
+  workflow_call:
   pull_request:
   push:
     branches: [main]
 concurrency:
-  group: checks-${{ github.ref }}
+  # The name is that of the release when it runs this, so that a push doesn't stop it.
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
