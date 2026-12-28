@@ -45,13 +45,13 @@ The store answers again, and all limits count there. There is nothing to do.
 
 The store has lost counts, or can lose them. Those callers begin at zero.
 
-| The message says that                         | What to do                                                                        |
-| --------------------------------------------- | --------------------------------------------------------------------------------- |
-| Redis drops keys when its memory is full      | [Set `maxmemory-policy` to `noeviction`](../stores/redis.md#set-up-redis)         |
-| Redis came back without its counts            | [Let it keep its data on disk](../stores/redis.md#set-up-redis)                   |
-| The place of work, or of an attempt, was lost | Check whether Redis was restarted, or a replica took over                         |
-| The store is away, and too many callers came  | Bring it back                                                                     |
-| The memory store is full                      | Raise [`maxCallers`](settings.md#memory), or [share a store](../stores/README.md) |
+| The message says that                         | What to do                                                                         |
+| --------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Redis drops keys when its memory is full      | [Set `maxmemory-policy` to `noeviction`](../stores/redis.md#set-up-redis)          |
+| Redis came back without its counts            | [Let it keep its data on disk](../stores/redis.md#set-up-redis)                    |
+| The place of work, or of an attempt, was lost | Check whether Redis was restarted, a replica took over, or its clock was set ahead |
+| The store is away, and too many callers came  | Bring it back                                                                      |
+| The memory store is full                      | Raise [`maxCallers`](settings.md#memory), or [share a store](../stores/README.md)  |
 
 Limitwell looks for lost counts after Redis was away or was restarted. After a `FLUSHALL`, your log names the lost places of open work and of attempts at first. It names the lost counts only after the next time that Redis was away.
 

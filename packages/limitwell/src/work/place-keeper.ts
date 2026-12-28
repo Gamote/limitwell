@@ -162,11 +162,11 @@ const LOST_WORK: NoticeContent = {
   code: NoticeCode.STORE_FORGETS,
   topic: "place",
   message:
-    "the store had lost the place of work that still runs. It was put back, and meanwhile others may have got in. Look whether the store was restarted, or drops keys when its memory is full",
+    "the store had lost the place of work that still runs. It was put back, and meanwhile others may have got in. Look whether the store was restarted, a replica took over, its clock was set ahead, or it drops keys when its memory is full",
 };
 const LOST_ATTEMPT: NoticeContent = {
   code: NoticeCode.STORE_FORGETS,
   topic: "attempt",
   message:
-    "the store had lost the place of an attempt that still runs, so it may count as failed. Look whether the store was restarted, or drops keys when its memory is full",
+    "the store had lost the place of an attempt that still runs, so its result may be counted wrongly. Look whether the store was restarted, a replica took over, its clock was set ahead, or it drops keys when its memory is full",
 };
