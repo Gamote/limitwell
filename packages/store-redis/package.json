@@ -1,6 +1,6 @@
 {
   "name": "@limitwell/store-redis",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Keeps the counts of Limitwell in Redis or Valkey, for all your servers together.",
   "keywords": [
     "redis",
