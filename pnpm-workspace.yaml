@@ -18,6 +18,7 @@ catalog:
   "@types/koa": ^3.0.6
   "@types/node": ^26.6.12
   "@types/ws": ^8.18.2
+  bullmq: ^6.9.3
   fastify: ^5.12.10
   # The oldest Fastify that our package runs on, only for its tests, which run with both. It has known
   # security holes. Nothing that we publish depends on it.
@@ -41,3 +42,6 @@ allowBuilds:
   # lefthook installs git hooks via its postinstall; we run `lefthook install` from the prepare
   # script instead, so the postinstall is redundant.
   lefthook: false
+  # msgpackr-extract compiles a faster way to read messages for BullMQ, which reads them without it too. Only the
+  # examples of the documentation are checked against BullMQ, and nothing here runs it.
+  msgpackr-extract: false

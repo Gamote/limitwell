@@ -61,6 +61,8 @@ If the job fails, `run` gives the place back and throws the same error.
 
 `longestWork` is 15 minutes unless you change it. A job that takes longer is told to stop by its signal, and loses its place.
 
+With BullMQ, [the guide on jobs](../guides/limit-the-jobs-of-each-customer.md) shows how a job goes back, and when it should return.
+
 ## Go further
 
 - [Work through a list](../limits/waiting.md#work-through-a-list) in a script

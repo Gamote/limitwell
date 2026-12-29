@@ -263,7 +263,7 @@ At a limit for [`everyone`](#everyone-and-skip), all wait in one line:
 
 Those who wait stand in the memory of your server, about 5 KB each. When thousands come or leave at the same moment, your server answers nobody else until all of them are through, which can take a second or more.
 
-If you have thousands of jobs, don't let all of them wait. [Go through the list one by one](../limits/waiting.md#work-through-a-list), or put them into a job queue, which also keeps them when your server restarts.
+If you have thousands of jobs, don't let all of them wait. [Go through the list one by one](../limits/waiting.md#work-through-a-list), or [put them into a job queue](../guides/limit-the-jobs-of-each-customer.md), which also keeps them when your server restarts.
 
 See also: [Let requests wait](../limits/waiting.md).
 

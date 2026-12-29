@@ -39,6 +39,7 @@ If you are new to Limitwell, read these three in order:
 - [Limit an AI chat](guides/limit-an-ai-chat.md): by tokens, while the answer streams
 - [Limit uploads and downloads](guides/limit-uploads-and-downloads.md): by number and by size
 - [Call another API](guides/call-another-api.md): without going over its limit
+- [Limit the jobs of each customer](guides/limit-the-jobs-of-each-customer.md): in a queue such as BullMQ
 - [Tell your callers](guides/tell-your-callers.md): what a refusal says, and when to come back
 - [Test your limits](guides/test-your-limits.md): without waiting for a minute
 - [Switch to Limitwell](guides/switch-to-limitwell.md): from `@fastify/rate-limit`, `express-rate-limit` or `rate-limiter-flexible`
