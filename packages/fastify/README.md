@@ -7,9 +7,9 @@ pnpm add limitwell @limitwell/fastify fastify
 ```
 
 ```ts
-import { fastifyLimits, ip } from "@limitwell/fastify";
+import { fastifyLimits } from "@limitwell/fastify";
 import Fastify from "fastify";
-import { defineLimits, rate } from "limitwell";
+import { addressKey, defineLimits, rate } from "limitwell";
 
 const limits = defineLimits({
   perVisitor: rate(100, { minutes: 1 }),
@@ -17,11 +17,13 @@ const limits = defineLimits({
 
 const app = Fastify();
 const protect = fastifyLimits(limits);
-await app.register(protect, { perVisitor: ip });
+await app.register(protect, { perVisitor: (request) => addressKey(request.ip) });
 
 app.get("/", () => "hello");
 
 await app.listen({ port: 3000 });
 ```
+
+Behind a proxy, `request.ip` is only right if Fastify [knows that proxy](https://github.com/Gamote/limitwell/blob/main/docs/frameworks/fastify.md#behind-a-proxy). For a more reliable address, use [Hopwalk](https://github.com/Gamote/hopwalk/blob/main/docs/frameworks/fastify.md).
 
 [Read the documentation](https://github.com/Gamote/limitwell/blob/main/docs/frameworks/fastify.md) for single routes, signed-in users, slow work and proxies.

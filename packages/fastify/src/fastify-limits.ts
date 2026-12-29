@@ -47,7 +47,7 @@ const NAMES_OF_FASTIFY = ["prefix", "logLevel", "logSerializers"];
  *
  * ```ts
  * const limits = defineLimits({ perAddress: rate(100, { minutes: 1 }) });
- * await app.register(fastifyLimits(limits), { perAddress: ip });
+ * await app.register(fastifyLimits(limits), { perAddress: (request) => addressKey(request.ip) });
  * ```
  */
 export function fastifyLimits<const L extends LimitMap>(
@@ -73,11 +73,11 @@ function createPlugin(adapter: Adapter, given: unknown) {
       throw new LimitError(
         "These limits are registered already, by another fastifyLimits(). Make one plugin of them, and register it again for a scope inside",
       );
-    const named = checkCallers(adapter, readCallers(registered));
+    const named = checkCallers(adapter, readCallers(registered), "protect.route");
     const callers = { ...outer?.callers, ...named };
     unused.addNamed(callers);
     const openApp = outer?.app ?? new OpenApp();
-    const otherRoutes = new RouteLimits(adapter, onFastify.ip, callers);
+    const otherRoutes = new RouteLimits(adapter, callers);
     const { showsEveryLimit } = options;
     const scope: Scope = {
       plugin,
@@ -132,7 +132,7 @@ function createPlugin(adapter: Adapter, given: unknown) {
   };
 
   function route(who: Readonly<Record<string, unknown>>, options?: unknown) {
-    return mark(readMark(adapter, who, options), route);
+    return mark(readMark(adapter, who, options, "protect.route"), route);
   }
 
   function none() {

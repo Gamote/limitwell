@@ -1,6 +1,8 @@
 import type { Readable } from "node:stream";
-import { type Allowed, type Held, Reason, type Refused } from "limitwell";
+import { type Allowed, addressKey, type Held, Reason, type Refused } from "limitwell";
 import type { ForHeaders } from "limitwell/adapter";
+import { isSameCaller } from "../callers/same-caller.js";
+import { watchAddress } from "../callers/watch-address.js";
 import type { Exchange } from "../node/exchange.js";
 import type { Questions, RouteLimit, RouteLimits } from "../routes/route-limits.js";
 import { type AskAnswer, readCost } from "./asker.js";
@@ -8,7 +10,7 @@ import { makeCallerLeftError } from "./caller-left-error.js";
 import { HandlerRun } from "./handler-run.js";
 import { reportKnownLater } from "./known-later.js";
 import type { Limiter } from "./limiter.js";
-import { type NamedCallers, nameCallers } from "./named-callers.js";
+import { type NamedCallers, nameCallers, type Origin } from "./named-callers.js";
 import { type OpenApp, sayClosing } from "./open-app.js";
 import { NOTHING_YET, OpenWork } from "./open-work.js";
 import { refuse } from "./refuse.js";
@@ -36,7 +38,7 @@ const BODY_IS_LOST = "The caller left before all of its body was read, so the ha
  * - `beginHandler` after every hook, for limits that need the body, or a user whom a hook finds.
  * - `handle` around the handler, or its place goes when the answer is out although it still works.
  */
-export class LimitedRequest implements Surroundings {
+export class LimitedRequest implements Surroundings, Origin {
   readonly limiter: Limiter;
   readonly request: object;
   readonly reply: object;
@@ -44,6 +46,7 @@ export class LimitedRequest implements Surroundings {
   readonly route: RouteLimits;
   readonly app: OpenApp;
   counted: NamedCallers["who"] | undefined;
+  arrivedFrom: string | undefined;
   readonly #questions: Questions;
   /** Absent as long as nothing is held. */
   #end: WorkEnd | undefined;
@@ -51,7 +54,7 @@ export class LimitedRequest implements Surroundings {
   /** What has let it in without work that is open. It becomes that when the app asks what the request holds. */
   #letIn: readonly AskAnswer[] = NOTHING_YET;
   #isBeforeHandler = false;
-  #address: unknown;
+  #address: string | undefined;
   #handler: HandlerRun | undefined;
 
   constructor(about: Omit<Surroundings, "counted" | "address">) {
@@ -67,14 +70,14 @@ export class LimitedRequest implements Surroundings {
   }
 
   /** Read only once: a request may have none any more when its caller has left, or its body was sent on. */
-  get address(): unknown {
-    this.#address ??= this.limiter.framework.ip(this.request);
+  get address(): string {
+    this.#address ??= addressKey(this.limiter.framework.readAddress(this.request));
     return this.#address;
   }
 
   arrive(): MayGoOn {
-    const { onArrival, laterByAddress } = this.#questions;
-    if (laterByAddress.length > 0) this.counted = nameCallers(laterByAddress, this.request).who;
+    const { onArrival, mayLoseAddress } = this.#questions;
+    if (mayLoseAddress) this.arrivedFrom = this.address;
     return this.#ask(onArrival);
   }
 
@@ -173,9 +176,25 @@ export class LimitedRequest implements Surroundings {
   }
 
   #askCore(limits: readonly RouteLimit[]): MayGoOn {
-    const named = nameCallers(limits, this.request, this.counted);
+    const named = nameCallers(limits, this.request, this.counted, this);
+    if (this.route.isAddressWatched()) this.#watchAddress(named.who);
     this.counted = this.counted === undefined ? named.who : { ...this.counted, ...named.who };
     return this.route.needsHold ? this.#askAndHold(limits, named) : this.#askOnly(limits, named);
+  }
+
+  isDetached(): boolean {
+    return this.limiter.framework.readAddressSource(this.request).isDetached;
+  }
+
+  /** Whoever is named by nobody counts by address too. */
+  #watchAddress(who: NamedCallers["who"]): void {
+    const { address, limiter, request } = this;
+    const { adapter, framework } = limiter;
+    const isByAddress = (one: unknown) =>
+      isSameCaller(one, address) || isSameCaller(one, undefined);
+    if (!Object.values(who).some(isByAddress)) return;
+    const source = framework.readAddressSource(request);
+    watchAddress(adapter, address, { source, setting: framework.proxySetting });
   }
 
   #askOnly(limits: readonly RouteLimit[], named: NamedCallers): MayGoOn {

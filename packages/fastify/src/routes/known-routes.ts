@@ -1,4 +1,4 @@
-import { type NameCaller, RouteLimits } from "@limitwell/http";
+import { RouteLimits } from "@limitwell/http";
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler, RouteOptions } from "fastify";
 import type { Adapter } from "limitwell/adapter";
 import { keepInConfig } from "./kept-in-config.js";
@@ -8,14 +8,12 @@ import { addRoute, findScope } from "./scope.js";
 /** The routes that a plugin has met, each with the limits that it has to pass. */
 export class KnownRoutes {
   readonly #adapter: Adapter;
-  readonly #ip: NameCaller;
   readonly #inConfig = Symbol("limitwell.route");
   /** By the hook that the plugin puts on each. */
   readonly #routes = new Map<unknown, KnownRoute>();
 
-  constructor(adapter: Adapter, ip: NameCaller) {
+  constructor(adapter: Adapter) {
     this.#adapter = adapter;
-    this.#ip = ip;
   }
 
   /**
@@ -31,7 +29,7 @@ export class KnownRoutes {
       .find((known) => known !== undefined);
     const read = () => {
       const callers = findScope(scope, this.#adapter)?.callers ?? {};
-      return new RouteLimits(this.#adapter, this.#ip, callers, marks);
+      return new RouteLimits(this.#adapter, callers, marks);
     };
     const known = original ?? new KnownRoute(route, scope, read);
     keepInConfig(route, this.#inConfig, known);

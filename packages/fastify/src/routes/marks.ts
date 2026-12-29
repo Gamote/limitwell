@@ -27,7 +27,7 @@ export function noticeSpread(markRoute: object): void {
 export function findMarks(route: RouteOptions): readonly RouteMark[] {
   if (uncalled in route)
     throw new LimitError(
-      "`...protect.route` protects nothing without its limits. Write `...protect.route({ perUser: ip })`",
+      "`...protect.route` protects nothing without its limits. Write `...protect.route({ perUser: (request) => request.user.id })`",
     );
   return Object.getOwnPropertySymbols(route)
     .map((key): unknown => Reflect.get(route, key))

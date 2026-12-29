@@ -10,9 +10,10 @@ import { createGzip } from "node:zlib";
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { concurrency, failures, rate } from "limitwell";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { fastifyLimits, ip } from "../src/index.ts";
+import { fastifyLimits } from "../src/index.ts";
 import { MINUTE, moveTimeByHand, pass, SECOND, settle, until } from "./moved-time.ts";
 import {
+  byAddress,
   type Connection,
   describeEachConnection,
   describeEachFastify,
@@ -201,7 +202,7 @@ describeEachConnection("the place of a stream, over $protocol with $version", (c
     const protect = fastifyLimits(watched.limits);
     const app = new TestApp(connection);
     above?.(app.app);
-    await app.app.register(protect, { open: ip });
+    await app.app.register(protect, { open: byAddress });
     below?.(app.app);
     const work = new Work();
     app.app.get("/", (request, reply) =>
@@ -342,7 +343,7 @@ describeEachConnection("the place of a stream, over $protocol with $version", (c
           return "";
         });
       if (place === "above") replace();
-      await app.app.register(fastifyLimits(limits), { open: ip });
+      await app.app.register(fastifyLimits(limits), { open: byAddress });
       if (place === "below") replace();
       app.app.get("/", async () => Readable.from(["some ", "text"]));
       await app.listen();
@@ -490,7 +491,7 @@ describeEachConnection(
       const collectGarbage: () => void = runInNewContext("gc");
       const { limits } = watchLimits({ open: concurrency(100) });
       const app = new TestApp(connection);
-      await app.app.register(fastifyLimits(limits), { open: ip });
+      await app.app.register(fastifyLimits(limits), { open: byAddress });
       const camera = new Readable({ read: nothing }).setMaxListeners(0);
       const requests: WeakRef<FastifyRequest>[] = [];
       app.app.get("/", (request, reply) => {
@@ -522,7 +523,7 @@ describeEachConnection(
     it("gives its place back when the answer is out", async () => {
       const { limits, codes } = watchLimits({ open: concurrency(2) });
       const app = new TestApp(connection);
-      await app.app.register(fastifyLimits(limits), { open: ip });
+      await app.app.register(fastifyLimits(limits), { open: byAddress });
       app.app.addHook("onSend", async (_request, _reply, payload) => {
         let text = "";
         for await (const piece of payload as ReadableStream) text += piece;
@@ -546,7 +547,7 @@ describeEachConnection(
       const app = new TestApp(connection);
       await app.app.register(
         fastifyLimits(watched.limits, { failed: (_request, reply) => reply.statusCode === 401 }),
-        { signIns: ip, ...(hasOpen ? { open: ip } : {}) },
+        { signIns: byAddress, ...(hasOpen ? { open: byAddress } : {}) },
       );
       const work = new Work();
       app.app.get("/", (request, reply) =>
@@ -600,11 +601,14 @@ describeEachConnection(
         void reply.code(error.statusCode ?? 503).send(error);
       });
       above?.(app.app);
-      await app.app.register(protect, { open: ip, ...(named ? {} : { signIns: ip }) });
+      await app.app.register(protect, {
+        open: byAddress,
+        ...(named ? {} : { signIns: byAddress }),
+      });
       const check = new Work();
       await app.app.register(async (scope) => {
         await prepare?.(scope, check);
-        scope.post("/", named ? protect.route({ signIns: ip }) : {}, (_request, reply) =>
+        scope.post("/", named ? protect.route({ signIns: byAddress }) : {}, (_request, reply) =>
           handler(reply, check),
         );
       });
@@ -852,7 +856,7 @@ describeEachConnection(
         leaves: true,
         prepare: async (app) => {
           const { limits } = watchLimits({ others: failures(5, { minutes: 15 }) });
-          await app.register(fastifyLimits(limits, { failed: () => false }), { others: ip });
+          await app.register(fastifyLimits(limits, { failed: () => false }), { others: byAddress });
           app.setErrorHandler((_error, _request, reply) => {
             void reply.code(401).send("signed out");
           });
@@ -888,7 +892,7 @@ describeEachConnection(
       });
       const protect = fastifyLimits(limits);
       const app = new TestApp(connection);
-      await app.app.register(protect, { open: ip });
+      await app.app.register(protect, { open: byAddress });
       const work = new Work();
       async function* pieces(request: FastifyRequest) {
         for (const tokens of [0, 10, 20, 30]) {
@@ -897,7 +901,7 @@ describeEachConnection(
           await work.run();
         }
       }
-      app.app.get("/", protect.route({ tokens: ip }, { cost: { tokens: 50 } }), (request) =>
+      app.app.get("/", protect.route({ tokens: byAddress }, { cost: { tokens: 50 } }), (request) =>
         Readable.from(pieces(request)),
       );
       await app.listen();
@@ -920,7 +924,9 @@ describeEachConnection(
 describeEachFastify("a stream of bytes, with $version", ({ fastify }) => {
   it("fills the buffer of a hook that brings its own", async () => {
     const app = fastify();
-    await app.register(fastifyLimits(watchLimits({ open: concurrency(1) }).limits), { open: ip });
+    await app.register(fastifyLimits(watchLimits({ open: concurrency(1) }).limits), {
+      open: byAddress,
+    });
     const pieces: string[] = [];
     app.addHook("onSend", async (_request, _reply, payload) => {
       const reader = (payload as ReadableStream).getReader({ mode: "byob" });
@@ -960,7 +966,7 @@ describeEachFastify("a response from `fetch`, with $version", (version) => {
   it("that a handler hands on gives its place back when the caller leaves", async () => {
     const { limits, codes } = watchLimits({ open: concurrency(2) });
     const app = new TestApp({ ...version, protocol: Protocol.HTTP_1 });
-    await app.app.register(fastifyLimits(limits), { open: ip });
+    await app.app.register(fastifyLimits(limits), { open: byAddress });
     const { port } = upstream.address() as AddressInfo;
     app.app.get("/", () => fetch(`http://127.0.0.1:${port}/`));
     await app.listen();

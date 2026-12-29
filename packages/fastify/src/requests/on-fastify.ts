@@ -1,6 +1,6 @@
-import type { Framework, NameCaller } from "@limitwell/http";
+import type { Framework } from "@limitwell/http";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { ip } from "../callers/ip.js";
+import { readAddress, readAddressSource } from "../callers/address.js";
 
 /** What the shared part leaves to Fastify. It gets the requests and replies back that Fastify has given out. */
 export const onFastify: Framework = {
@@ -8,7 +8,13 @@ export const onFastify: Framework = {
     const { method, routeOptions } = request as FastifyRequest;
     return `${method} ${routeOptions.url ?? "(no route)"}`;
   },
-  ip: ip as NameCaller,
+  readAddress: (request) => readAddress(request as FastifyRequest),
+  readAddressSource: (request) => readAddressSource(request as FastifyRequest),
+  proxySetting: {
+    name: "trustProxy",
+    example: 'fastify({ trustProxy: "10.0.0.5" })',
+    hopwalk: "https://github.com/Gamote/hopwalk/blob/main/docs/frameworks/fastify.md",
+  },
   isNotFound: (request) => (request as FastifyRequest).is404,
   setHeader: (reply, name, value) => {
     if (value === undefined) (reply as FastifyReply).removeHeader(name);

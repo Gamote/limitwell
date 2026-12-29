@@ -1,12 +1,6 @@
 // An app that uses the packages as they are published. `scripts/check-package.ts` compiles and runs it.
 import assert from "node:assert/strict";
-import {
-  beforeHandler,
-  type FastifyOptions,
-  fastifyLimits,
-  HeaderStyle,
-  ip,
-} from "@limitwell/fastify";
+import { beforeHandler, type FastifyOptions, fastifyLimits, HeaderStyle } from "@limitwell/fastify";
 import { type PrometheusOptions, prometheus } from "@limitwell/metrics-prometheus";
 import { Registry } from "@prometheus-io/client";
 import fastify from "fastify";
@@ -116,7 +110,7 @@ export const signInLimits = protect.route({ perEmail: readEmail });
 export const signInRoute = { ...signInLimits, logLevel: "warn" } as const;
 
 const app = fastify();
-await app.register(protect, { perAddress: ip });
+await app.register(protect, { perAddress: (request) => addressKey(request.ip) });
 app.post("/sign-in", signInLimits, async (request, reply) => {
   assert.equal(protect.held(request)?.limits.perEmail?.left, 0);
   return reply.code(401).send("no");

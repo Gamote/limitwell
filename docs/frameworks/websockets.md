@@ -109,21 +109,24 @@ Here too, every connection comes from the proxy. Use [`visitorIp`](node.md#behin
 With [`@fastify/websocket`](https://github.com/fastify/fastify-websocket), the plugin takes the place and gives it back for you:
 
 <!-- ts
-import { fastifyLimits, ip } from "@limitwell/fastify";
+import { fastifyLimits } from "@limitwell/fastify";
 import websocket from "@fastify/websocket";
-import Fastify from "fastify";
+import Fastify, { type FastifyRequest } from "fastify";
+import { addressKey } from "limitwell";
 import { limits } from "./server.ts";
 const app = Fastify();
 -->
 ```ts
 const protect = fastifyLimits(limits);
+const byAddress = (request: FastifyRequest) => addressKey(request.ip);
 
 await app.register(websocket, { options: { maxPayload: 100_000 } });
 await app.register(protect);
 
-app.get("/live", { websocket: true, ...protect.route({ connections: ip }) }, (socket, request) => {
+const live = { websocket: true, ...protect.route({ connections: byAddress }) } as const;
+app.get("/live", live, (socket, request) => {
   socket.on("message", async (message) => {
-    const answer = await limits.take({ messages: ip(request) });
+    const answer = await limits.take({ messages: byAddress(request) });
     if (answer.ok) socket.send(`You said: ${message}`);
     else socket.close(1008, "Too many messages");
   });

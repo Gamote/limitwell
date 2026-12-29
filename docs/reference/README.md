@@ -43,7 +43,6 @@ Everything by name. Each function has an entry with its arguments, their default
 | [`protect.none`](fastify.md#protectnone)      | Leaves a route without limits                      |
 | [`protect.held()`](fastify.md#protectheld)    | Gives you what a request holds, such as its signal |
 | [`beforeHandler()`](fastify.md#beforehandler) | Checks a limit right before the handler            |
-| [`ip`](fastify.md#ip)                         | Names a caller by their IP address                 |
 
 ## Constants
 

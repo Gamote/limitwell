@@ -3,7 +3,8 @@
  * promise to an app but for the types and the constant that a package hands on under its own name.
  */
 export { markBeforeHandler } from "./callers/before-handler.js";
-export { type Callers, checkCallers, type NameCaller } from "./callers/callers.js";
+export { type Callers, checkCallers } from "./callers/callers.js";
+export type { AddressSource } from "./callers/watch-address.js";
 export { wasReset } from "./node/connection.js";
 export { Exchange } from "./node/exchange.js";
 export { bringsBody } from "./node/request.js";

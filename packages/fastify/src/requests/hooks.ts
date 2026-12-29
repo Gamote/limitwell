@@ -39,7 +39,7 @@ export function addHooks(
   openApp: OpenApp,
 ): void {
   const { adapter } = limiter;
-  const routes = new KnownRoutes(adapter, limiter.framework.ip);
+  const routes = new KnownRoutes(adapter);
   const isEarly = goesOnTooEarly(app);
   // Fastify asks for this, so that all requests keep the same shape.
   for (const { key } of [requests, allExchanges, allShown])

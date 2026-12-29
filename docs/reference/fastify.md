@@ -11,15 +11,15 @@ fastifyLimits(limits, options?);
 Turns your limits into a Fastify plugin.
 
 ```ts
-import { fastifyLimits, ip } from "@limitwell/fastify";
+import { fastifyLimits } from "@limitwell/fastify";
 import Fastify from "fastify";
-import { defineLimits, rate } from "limitwell";
+import { addressKey, defineLimits, rate } from "limitwell";
 
 const limits = defineLimits({ perVisitor: rate(100, { minutes: 1 }) });
 const protect = fastifyLimits(limits, { headers: true });
 
 const app = Fastify();
-await app.register(protect, { perVisitor: ip });
+await app.register(protect, { perVisitor: (request) => addressKey(request.ip) });
 ```
 
 | Argument  | Type   | What it is                                                |
@@ -112,9 +112,9 @@ protect.route(who, options?);
 Adds limits to one route.
 
 ```ts
-import { fastifyLimits, ip } from "@limitwell/fastify";
+import { fastifyLimits } from "@limitwell/fastify";
 import Fastify from "fastify";
-import { defineLimits, rate } from "limitwell";
+import { addressKey, defineLimits, rate } from "limitwell";
 
 const limits = defineLimits({ invites: rate(20, { hours: 1 }) });
 const protect = fastifyLimits(limits);
@@ -122,7 +122,8 @@ const protect = fastifyLimits(limits);
 const app = Fastify();
 await app.register(protect);
 
-app.post("/invite", protect.route({ invites: ip }), () => "invited");
+const invites = protect.route({ invites: (request) => addressKey(request.ip) });
+app.post("/invite", invites, () => "invited");
 ```
 
 | Argument  | Type   | What it is                                                                  |
@@ -135,7 +136,7 @@ app.post("/invite", protect.route({ invites: ip }), () => "invited");
 | `cost`              | object, or a function of the request | 1 of each unit | Says what a request costs, such as `{ tokens: 500 }`         |
 | `runWhenCallerLeft` | `boolean`                            | false          | Runs the handler also if the caller has left before it began |
 
-Returns the options for the route. Spread them to add your own: `{ ...protect.route({ invites: ip }), schema }`.
+Returns the options for the route. Spread them to add your own: `{ ...invites, schema }`.
 
 If a function returns nothing, such as `undefined`, the request counts by its address, and your log says [`CALLER_MISSING`](notices.md#caller-missing).
 
@@ -160,15 +161,15 @@ protect.held(request);
 Gives you what a request holds, in its handler.
 
 ```ts
-import { fastifyLimits, ip } from "@limitwell/fastify";
+import { fastifyLimits } from "@limitwell/fastify";
 import Fastify from "fastify";
-import { concurrency, defineLimits } from "limitwell";
+import { addressKey, concurrency, defineLimits } from "limitwell";
 
 const limits = defineLimits({ exports: concurrency(2) });
 const protect = fastifyLimits(limits);
 
 const app = Fastify();
-await app.register(protect, { exports: ip });
+await app.register(protect, { exports: (request) => addressKey(request.ip) });
 
 app.get("/export", async (request) => {
   const signal = protect.held(request)?.signal;
@@ -215,9 +216,3 @@ app.post("/newsletter", protect.route({ perReader: reader }), () => "sent");
 Returns the same function, marked.
 
 If a route has several limits, [wrap the functions of all](../frameworks/fastify.md#a-caller-from-the-body), also of one for [`everyone`](settings.md#everyone-and-skip). Otherwise a single user who waits for their own limit can hold every place of the shared one.
-
-## `ip`
-
-Names a caller by their IP address. Pass it on without parentheses: `{ perVisitor: ip }`.
-
-Behind a proxy, [tell Fastify which one to trust](../frameworks/fastify.md#behind-a-proxy). Otherwise all visitors count as one.

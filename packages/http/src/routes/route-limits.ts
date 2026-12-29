@@ -21,16 +21,26 @@ export interface Questions {
   readonly onArrival: readonly RouteLimit[];
   readonly beforeHandler: readonly RouteLimit[];
   /**
-   * Those of `beforeHandler` that count by address. It is read on arrival all the same: a request has none any more when
-   * its body was sent on to another server.
+   * Does one of `beforeHandler` name its caller by what is known on arrival? That may be the address, and it is read then:
+   * a request has none any more when its body was sent on to another server.
    */
-  readonly laterByAddress: readonly RouteLimit[];
+  readonly mayLoseAddress: boolean;
 }
 
-/** The callers of so many requests are named again from the beginning, and from then on of one in so many. */
-const NAMED_AGAIN_FIRST = 100;
+/** So many requests are looked at from the beginning, and from then on one in so many. */
+const FIRST = 100;
 /** Not 100: where two kinds of request take turns, all of those would be of the same kind. */
-const NAMED_AGAIN_LATER = 101;
+const ONE_IN = 101;
+
+/** For a look that costs as much as the check itself, at mistakes that whoever makes them makes with every request. */
+class Sample {
+  #count = 0;
+
+  isNext(): boolean {
+    this.#count += 1;
+    return this.#count <= FIRST || this.#count % ONE_IN === 0;
+  }
+}
 
 /** What a route has to pass, and when. */
 export class RouteLimits {
@@ -56,14 +66,11 @@ export class RouteLimits {
   readonly #costs: readonly Cost[];
   readonly #withBody: Questions;
   readonly #withoutBody: Questions;
-  readonly #mayBeKnownLater: boolean;
-  #begunHandlers = 0;
+  readonly #begunHandlers = new Sample();
+  readonly #addresses = new Sample();
 
-  /**
-   * `ip` is the function that names a caller by address. `marks` are those of all limiters, and absent for a route that
-   * the plugin didn't see.
-   */
-  constructor(adapter: Adapter, ip: NameCaller, scope: Callers, marks?: readonly Mark[]) {
+  /** `marks` are those of all limiters, and absent for a route that the plugin didn't see. */
+  constructor(adapter: Adapter, scope: Callers, marks?: readonly Mark[]) {
     this.#adapter = adapter;
     const { kinds, unit: readUnit } = adapter;
     const own = marks?.filter((mark) => mark.adapter === adapter) ?? [];
@@ -83,13 +90,12 @@ export class RouteLimits {
     this.isForAttempts = !this.runWhenCallerLeft && ofAttempts !== undefined;
     this.refusedAttempts = ofAttempts && new RefusedAttempts(ofAttempts.name);
     this.isSeen = marks !== undefined;
-    this.#withBody = splitByTime(this.all, ip, true);
-    this.#withoutBody = splitByTime(this.all, ip, false);
+    this.#withBody = splitByTime(this.all, true);
+    this.#withoutBody = splitByTime(this.all, false);
     const { onArrival, beforeHandler } = this.#withoutBody;
     this.needsHold =
       (beforeHandler.length > 0 && onArrival.some(({ unit }) => unit !== undefined)) ||
       this.all.some(({ name }) => adapter.needsHold(name));
-    this.#mayBeKnownLater = this.#withoutBody.onArrival.some(({ nameCaller }) => nameCaller !== ip);
   }
 
   when(bringsBody: boolean): Questions {
@@ -98,13 +104,15 @@ export class RouteLimits {
 
   /**
    * Are the callers of this request named once more before its handler, to find a sign-in that runs after the check? Where
-   * nothing is held that costs as much as the check itself, and whoever has this mistake has it at every request.
+   * nothing is held that costs as much as the check itself.
    */
   isNamedAgain(): boolean {
-    if (!this.#mayBeKnownLater) return false;
-    this.#begunHandlers += 1;
-    if (this.needsHold || this.#begunHandlers <= NAMED_AGAIN_FIRST) return true;
-    return this.#begunHandlers % NAMED_AGAIN_LATER === 0;
+    return this.needsHold || this.#begunHandlers.isNext();
+  }
+
+  /** Is it looked at whether this request has the right address? */
+  isAddressWatched(): boolean {
+    return this.#addresses.isNext();
   }
 
   /** Once the app is ready. Says what the route has to pass, for `explain`, and which of its costs nothing counts. */
@@ -167,7 +175,7 @@ export function holdsPlace(limit: RouteLimit): boolean {
  * waits for the body: whoever sends one slowly, or never, would keep others out without causing any work. All open work
  * is one question, or a request would hold one place while it waits for another.
  */
-function splitByTime(all: readonly RouteLimit[], ip: NameCaller, bringsBody: boolean): Questions {
+function splitByTime(all: readonly RouteLimit[], bringsBody: boolean): Questions {
   const openWorkIsLate = bringsBody || all.some((limit) => limit.isLate && holdsPlace(limit));
   const waits = ({ isLate, kind }: RouteLimit) =>
     isLate || (openWorkIsLate && kind === LimitKind.CONCURRENCY);
@@ -175,6 +183,6 @@ function splitByTime(all: readonly RouteLimit[], ip: NameCaller, bringsBody: boo
   return {
     onArrival: all.filter((limit) => !waits(limit)),
     beforeHandler,
-    laterByAddress: beforeHandler.filter(({ nameCaller }) => nameCaller === ip),
+    mayLoseAddress: beforeHandler.some(({ nameCaller }) => !isAskedBeforeHandler(nameCaller)),
   };
 }

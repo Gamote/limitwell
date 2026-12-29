@@ -1,9 +1,8 @@
 import type { FastifyInstance } from "fastify";
 
-/** Whether an app takes the address of a caller from anybody. All its scopes share this. */
+/** Whom an app believes about the address of a caller. All its scopes share this. */
 interface Trust {
-  /** It does, and nobody was told yet. */
-  isToTell: boolean;
+  readonly isEverybody: boolean;
 }
 
 const trust = Symbol("limitwell.trust");
@@ -27,6 +26,6 @@ export function lookAtTrust(app: FastifyInstance): void {
     const options = all.find(({ description }) => description === "fastify.options");
     if (options === undefined) continue;
     const { trustProxy } = Object(Reflect.get(scope, options));
-    (scope as WithTrust)[trust] = { isToTell: trustProxy === true };
+    (scope as WithTrust)[trust] = { isEverybody: trustProxy === true };
   }
 }

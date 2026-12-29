@@ -1,6 +1,6 @@
 import { concurrency, failures, rate } from "limitwell";
 import { expect, it } from "vitest";
-import { beforeHandler, fastifyLimits, ip } from "../src/index.ts";
+import { beforeHandler, fastifyLimits } from "../src/index.ts";
 import { moveTimeByHand, pass, SECOND, settle } from "./moved-time.ts";
 import { play } from "./random-app.ts";
 import { randomFrom } from "./random-from.ts";
@@ -13,7 +13,7 @@ import {
   planApp,
   STEP_MS,
 } from "./random-plan.ts";
-import { type Connection, describeEachConnection, me, watchLimits } from "./test-app.ts";
+import { byAddress, type Connection, describeEachConnection, me, watchLimits } from "./test-app.ts";
 
 moveTimeByHand();
 
@@ -33,11 +33,11 @@ async function compare(plan: Plan, connection: Connection): Promise<readonly str
     signIns: failures(ATTEMPTS, { days: 1 }),
   });
   const protect = fastifyLimits(limits, { failed: (_request, reply) => reply.statusCode === 401 });
-  const open = plan.isLate ? beforeHandler(ip) : ip;
+  const open = plan.isLate ? beforeHandler(byAddress) : byAddress;
   const without = await play(plan, connection);
   const second = watchLimits({ open: concurrency(1000) }).limits;
   const limited = await play(plan, connection, async (app) => {
-    await app.register(protect, { calls: ip, open, signIns: ip });
+    await app.register(protect, { calls: byAddress, open, signIns: byAddress });
     if (plan.hasTwoLimiters) await app.register(fastifyLimits(second), { open });
   });
   const openOf = async ({ inspect }: Pick<typeof second, "inspect">) =>

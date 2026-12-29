@@ -155,7 +155,7 @@ const app = new Koa({ proxy: true, maxIpsCount: 1 });
 
 Keep `maxIpsCount`. Without it, visitors can make up their address. Koa now trusts this header from everyone who connects, so make sure that your app can be reached only through the proxy.
 
-Behind a CDN, the package [hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right address.
+Behind a CDN, [Hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right address.
 
 ## Stop when the caller leaves
 

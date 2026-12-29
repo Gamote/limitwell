@@ -4,11 +4,12 @@ import { Readable } from "node:stream";
 import { text } from "node:stream/consumers";
 import { finished } from "node:stream/promises";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { addressKey, failures, type LimitMap } from "limitwell";
+import { failures, type LimitMap } from "limitwell";
 import { describe, expect, it, vi } from "vitest";
-import { beforeHandler, type FastifyOptions, fastifyLimits, ip } from "../src/index.ts";
+import { beforeHandler, type FastifyOptions, fastifyLimits } from "../src/index.ts";
 import { moveTimeByHand, pass, SECOND, settle, until } from "./moved-time.ts";
 import {
+  byAddress,
   type Connection,
   describeEachConnection,
   describeEachFastify,
@@ -38,7 +39,7 @@ async function limitBodies(
   {
     bodyLimit = 1_000_000,
     above,
-    signIns = ip,
+    signIns = byAddress,
     trustProxy = false,
     ...options
   }: Partial<FastifyOptions<SignInLimits>> & {
@@ -287,7 +288,9 @@ describeEachConnection("an attempt with a slow body over $protocol with $version
         done(null, body);
       });
     });
-    app.app.post("/rest", protect.route({ signIns: ip }), ({ body }) => text(body as Readable));
+    app.app.post("/rest", protect.route({ signIns: byAddress }), ({ body }) =>
+      text(body as Readable),
+    );
     await app.listen();
     const slow = await app.send("/rest", slowly);
     slow.body.write("first");
@@ -578,7 +581,7 @@ describeEachConnection("an attempt with a slow body over $protocol with $version
       await app.app.register(protect);
       const work = new Work();
       const begun: unknown[] = [];
-      app.app.post("/", protect.route({ signIns: ip }), async ({ body }) => {
+      app.app.post("/", protect.route({ signIns: byAddress }), async ({ body }) => {
         begun.push(body);
         return work.run();
       });
@@ -677,7 +680,7 @@ describeEachConnection("an attempt with a slow body over $protocol with $version
     const { app, left } = await limitBodies(connection, 1);
     const second = watchLimits({ attempts: failures(1, { minutes: 15 }) });
     const failed = () => false;
-    await app.app.register(fastifyLimits(second.limits, { failed }), { attempts: ip });
+    await app.app.register(fastifyLimits(second.limits, { failed }), { attempts: byAddress });
     const judge = createJudge();
     app.app.addContentTypeParser(
       TYPE,
@@ -741,13 +744,8 @@ describeEachFastify("a slow body that goes on to another server, with $version",
     signIns: (request: FastifyRequest) => string;
     trustProxy: string | false;
   }>([
-    { named: "by `ip`", signIns: ip, trustProxy: false },
-    { named: "by `ip` behind a proxy", signIns: ip, trustProxy: proxy },
-    {
-      named: "by the app from its address",
-      signIns: ({ ip }) => addressKey(ip),
-      trustProxy: false,
-    },
+    { named: "by address", signIns: byAddress, trustProxy: false },
+    { named: "by address behind a proxy", signIns: byAddress, trustProxy: proxy },
     {
       named: "by nobody yet behind a proxy",
       signIns: ({ raw }) => (raw.destroyed ? "somebody" : undefined) as string,

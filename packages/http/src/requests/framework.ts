@@ -1,4 +1,4 @@
-import type { NameCaller } from "../callers/callers.js";
+import type { AddressSource, ProxySetting } from "../callers/watch-address.js";
 
 /**
  * What a framework does for a request. `request` and `reply` are its own: here they are only handed on, to it and to the
@@ -7,8 +7,11 @@ import type { NameCaller } from "../callers/callers.js";
 export interface Framework {
   /** Such as `GET /things`, for notices. */
   routeName(request: object): string;
-  /** Names the caller by address, also one whom nobody else has named. */
-  readonly ip: NameCaller;
+  /** The address that it has for a request, for a caller whom nobody has named. Undefined when there is none any more. */
+  readAddress(request: object): string | undefined;
+  /** Where that address comes from. */
+  readAddressSource(request: object): AddressSource;
+  readonly proxySetting: ProxySetting;
   /** Does the address lead nowhere? */
   isNotFound(request: object): boolean;
   /** Without a value the header goes. */

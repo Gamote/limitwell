@@ -1,11 +1,11 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { concurrency, Every, everyone, failures, OverLimit, quota } from "limitwell";
 import { describe, expect, it } from "vitest";
-import { beforeHandler, fastifyLimits, HeaderStyle, ip } from "../src/index.ts";
+import { beforeHandler, fastifyLimits, HeaderStyle } from "../src/index.ts";
 import { DAY, moveTimeByHand, pass, SECOND } from "./moved-time.ts";
 import { readList } from "./read-list.ts";
 import { SlowStore } from "./slow-store.ts";
-import { describeEachWay, watchLimits } from "./test-app.ts";
+import { byAddress, describeEachWay, watchLimits } from "./test-app.ts";
 
 moveTimeByHand();
 
@@ -58,9 +58,16 @@ describeEachWay("the standard headers, on $way with $version", ({ fastify, rate 
     const app = fastify();
     const protect = fastifyLimits(limits, { ...draft, failed: () => false });
     await app.register(protect);
-    const all = { perUser: ip, burst: ip, daily: ip, monthly: ip, money: ip, watched: ip };
+    const all = {
+      perUser: byAddress,
+      burst: byAddress,
+      daily: byAddress,
+      monthly: byAddress,
+      money: byAddress,
+      watched: byAddress,
+    };
     const mark = protect.route(
-      { ...all, tries: ip, open: ip, whole: () => everyone },
+      { ...all, tries: byAddress, open: byAddress, whole: () => everyone },
       { cost: { cents: 1 } },
     );
     app.get("/", mark, ok);
@@ -95,7 +102,7 @@ describeEachWay("the standard headers, on $way with $version", ({ fastify, rate 
       await pass(startsAt);
       const { limits } = watchLimits({ api });
       const app = fastify();
-      await app.register(fastifyLimits(limits, draft), { api: ip });
+      await app.register(fastifyLimits(limits, draft), { api: byAddress });
       app.get("/", ok);
       for (let round = 0; round < rounds; round++) {
         await pass(round * 3100);
@@ -113,7 +120,7 @@ describeEachWay("the standard headers, on $way with $version", ({ fastify, rate 
   it("offer no large rest for the last second of a month", async () => {
     const { limits } = watchLimits({ month: quota(1_000_000, Every.MONTH) });
     const app = fastify();
-    await app.register(fastifyLimits(limits, draft), { month: ip });
+    await app.register(fastifyLimits(limits, draft), { month: byAddress });
     app.get("/", ok);
     await pass(31 * DAY - SECOND);
     expect((await ask(app)).left).toEqual([{ name: "month", a: 999_999, w: 2_678_398 }]);
@@ -122,7 +129,7 @@ describeEachWay("the standard headers, on $way with $version", ({ fastify, rate 
   it("are missing on a redirect, which a client has to follow", async () => {
     const { limits } = watchLimits({ api: rate(7, minute) });
     const app = fastify();
-    await app.register(fastifyLimits(limits, draft), { api: ip });
+    await app.register(fastifyLimits(limits, draft), { api: byAddress });
     app.get("/away", async (_request, reply) => reply.redirect("/"));
     app.get("/", ok);
     const nothing = { allowed: undefined, left: undefined };
@@ -134,7 +141,7 @@ describeEachWay("the standard headers, on $way with $version", ({ fastify, rate 
     const store = new SlowStore();
     const { limits } = watchLimits({ api: rate(7, minute) }, { store });
     const app = fastify();
-    await app.register(fastifyLimits(limits, draft), { api: ip });
+    await app.register(fastifyLimits(limits, draft), { api: byAddress });
     app.get("/", ok);
     store.isAway = true;
     const allowed = [{ name: "api", q: 7, w: 60 }];
@@ -149,8 +156,8 @@ describeEachWay("the standard headers, on $way with $version", ({ fastify, rate 
     });
     const app = fastify();
     const protect = fastifyLimits(limits, { ...draft, failed: () => true });
-    await app.register(protect, { api: ip });
-    app.get("/sign-in", protect.route({ tries: ip }), ok);
+    await app.register(protect, { api: byAddress });
+    app.get("/sign-in", protect.route({ tries: byAddress }), ok);
     app.get("/whole", protect.route({ whole: () => everyone }), ok);
     const allowed = [{ name: "api", q: 70, w: 60 }];
     for (const url of ["/sign-in", "/whole"]) {
@@ -171,12 +178,12 @@ describeEachWay("the standard headers, on $way with $version", ({ fastify, rate 
     const failed = ({ url }: FastifyRequest) => url === "/fails";
     const protectMore = fastifyLimits(others.limits, { ...draft, failed });
     const app = fastify();
-    await app.register(protect, { perUser: ip });
+    await app.register(protect, { perUser: byAddress });
     await app.register(protectMore);
-    app.get("/open", protectMore.route({ open: ip }), ok);
-    app.get("/month", protectMore.route({ month: ip }), ok);
-    app.get("/late", protect.route({ late: beforeHandler(ip) }), ok);
-    app.get("/fails", protectMore.route({ perUser: ip }), ok);
+    app.get("/open", protectMore.route({ open: byAddress }), ok);
+    app.get("/month", protectMore.route({ month: byAddress }), ok);
+    app.get("/late", protect.route({ late: beforeHandler(byAddress) }), ok);
+    app.get("/fails", protectMore.route({ perUser: byAddress }), ok);
     const names = async (url: string) => {
       const { allowed, left } = await ask(app, url);
       return [allowed, left].map((all) => all?.map(({ name }) => name));
@@ -202,7 +209,7 @@ describeEachWay("the standard headers, on $way with $version", ({ fastify, rate 
   ])("stand beside the older ones or alone, as asked for: $headers", async ({ headers, shown }) => {
     const { limits } = watchLimits({ api: rate(7, minute) });
     const app = fastify();
-    await app.register(fastifyLimits(limits, { headers }), { api: ip });
+    await app.register(fastifyLimits(limits, { headers }), { api: byAddress });
     app.get("/", ok);
     const answer = await app.inject("/");
     expect([answer.headers["x-ratelimit-limit"], answer.headers["ratelimit"]]).toEqual(shown);
@@ -239,10 +246,10 @@ describeEachWay("the standard headers, on $way with $version", ({ fastify, rate 
     const others = watchLimits({ api: rate(1, minute) });
     const protect = fastifyLimits(limits, draft);
     const app = fastify();
-    await app.register(fastifyLimits(others.limits, { headers: true }), { api: ip });
-    await app.register(protect, { api: ip });
+    await app.register(fastifyLimits(others.limits, { headers: true }), { api: byAddress });
+    await app.register(protect, { api: byAddress });
     await app.register(async (scope) => {
-      await scope.register(protect, { Api: ip });
+      await scope.register(protect, { Api: byAddress });
       scope.get("/", ok);
     });
     expect((await ask(app)).left).toEqual([{ name: "api", a: 0, w: 60 }]);

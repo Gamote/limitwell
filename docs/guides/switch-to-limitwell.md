@@ -11,7 +11,7 @@ From [`@fastify/rate-limit`](https://github.com/fastify/fastify-rate-limit), for
 | You have                            | You write                                                                              |
 | ----------------------------------- | -------------------------------------------------------------------------------------- |
 | `max: 100, timeWindow: "1 minute"`  | `rate(100, { minutes: 1 })`                                                            |
-| `keyGenerator`                      | The function in place of `ip`                                                          |
+| `keyGenerator`                      | The function that names the caller, such as `(request) => addressKey(request.ip)`      |
 | `max` as a function                 | [A function](offer-plans.md#a-number-for-each-customer). Load the number first         |
 | `allowList`                         | [`skip`](../limits/several-limits.md#leave-someone-out) as the caller                  |
 | `config: { rateLimit: { max: 3 } }` | A second limit with [`protect.route`](../frameworks/fastify.md#one-route)              |
@@ -21,7 +21,7 @@ From [`@fastify/rate-limit`](https://github.com/fastify/fastify-rate-limit), for
 | `x-ratelimit-*` headers             | [`headers: true`](../reference/fastify.md#headers), since they are off by default      |
 | `continueExceeding`                 | [`block`](../limits/blocks.md), which more requests don't make longer                  |
 
-A route with a limit of its own has the general one too. To leave that out, write `protect.route({ perVisitor: () => skip, invites: ip })`.
+A route with a limit of its own has the general one too. To leave that out, write `protect.route({ perVisitor: () => skip, invites: byAddress })`.
 
 From [`express-rate-limit`](https://github.com/express-rate-limit/express-rate-limit):
 

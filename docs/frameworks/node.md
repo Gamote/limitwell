@@ -171,7 +171,7 @@ export function visitorIp(request: IncomingMessage) {
 }
 ```
 
-Behind a CDN or several proxies, the package [hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right address.
+Behind a CDN or several proxies, [Hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right address.
 
 ## Go further
 

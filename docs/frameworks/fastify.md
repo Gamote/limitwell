@@ -9,9 +9,9 @@ The plugin works with Fastify 5.
 Register the plugin above your routes:
 
 ```ts
-import { fastifyLimits, ip } from "@limitwell/fastify";
+import { fastifyLimits } from "@limitwell/fastify";
 import Fastify from "fastify";
-import { defineLimits, rate } from "limitwell";
+import { addressKey, defineLimits, rate } from "limitwell";
 
 const limits = defineLimits({
   perVisitor: rate(100, { minutes: 1 }),
@@ -19,7 +19,7 @@ const limits = defineLimits({
 const protect = fastifyLimits(limits);
 
 const app = Fastify({ logger: true });
-await app.register(protect, { perVisitor: ip });
+await app.register(protect, { perVisitor: (request) => addressKey(request.ip) });
 
 app.get("/", () => "hello");
 
@@ -27,6 +27,8 @@ await app.listen({ port: 3000 });
 ```
 
 Each address gets 100 requests in any minute. After that, the plugin answers with status 429, and the header `Retry-After` says when to come back.
+
+Behind a proxy, `request.ip` is only right if Fastify [knows that proxy](#behind-a-proxy). For a more reliable address, use [Hopwalk](https://github.com/Gamote/hopwalk/blob/main/docs/frameworks/fastify.md).
 
 ## Signed-in users
 
@@ -42,9 +44,9 @@ export declare function findUser(authorization: string | undefined): Promise<Use
 -->
 
 ```ts
-import { fastifyLimits, ip } from "@limitwell/fastify";
+import { fastifyLimits } from "@limitwell/fastify";
 import Fastify from "fastify";
-import { defineLimits, rate, skip } from "limitwell";
+import { addressKey, defineLimits, rate, skip } from "limitwell";
 import { findUser } from "./find-user.ts"; // your own code
 
 // only for TypeScript, which has to know what the hook sets
@@ -68,7 +70,7 @@ app.addHook("onRequest", async (request) => {
 
 await app.register(fastifyLimits(limits), {
   perUser: (request) => request.user?.id ?? skip,
-  perVisitor: (request) => (request.user ? skip : ip(request)),
+  perVisitor: (request) => (request.user ? skip : addressKey(request.ip)),
 });
 ```
 
@@ -77,9 +79,9 @@ await app.register(fastifyLimits(limits), {
 With [a number for each plan](../guides/offer-plans.md), one limit is enough. Visitors are a plan too:
 
 <!-- ts
-import { fastifyLimits, ip } from "@limitwell/fastify";
+import { fastifyLimits } from "@limitwell/fastify";
 import Fastify from "fastify";
-import { defineLimits, rate } from "limitwell";
+import { addressKey, defineLimits, rate } from "limitwell";
 const app = Fastify();
 -->
 ```ts
@@ -88,7 +90,7 @@ const limits = defineLimits({
 });
 
 await app.register(fastifyLimits(limits), {
-  perCaller: (request) => request.user ?? { id: ip(request), plan: "visitor" },
+  perCaller: (request) => request.user ?? { id: addressKey(request.ip), plan: "visitor" },
 });
 ```
 
@@ -97,9 +99,9 @@ await app.register(fastifyLimits(limits), {
 `protect.route` adds a limit to a single route, and `protect.none` leaves a route out:
 
 <!-- ts
-import { fastifyLimits, ip } from "@limitwell/fastify";
-import Fastify, { type RouteHandlerMethod } from "fastify";
-import { defineLimits, rate } from "limitwell";
+import { fastifyLimits } from "@limitwell/fastify";
+import Fastify, { type FastifyRequest, type RouteHandlerMethod } from "fastify";
+import { addressKey, defineLimits, rate } from "limitwell";
 const app = Fastify();
 const plugin = () => fastifyLimits(limits);
 declare const protect: ReturnType<typeof plugin>;
@@ -111,23 +113,27 @@ const limits = defineLimits({
   invites: rate(20, { hours: 1 }),
 });
 
-app.post("/invite", protect.route({ invites: ip }), sendInvite);
+const byAddress = (request: FastifyRequest) => addressKey(request.ip);
+
+app.post("/invite", protect.route({ invites: byAddress }), sendInvite);
 app.get("/health", protect.none, () => "ok");
 ```
 
 Keep both below the plugin, or your app doesn't start. A route without either is limited wherever it stands.
 
-Other options go beside it: `{ ...protect.route({ invites: ip }), schema }`.
+Other options go beside it: `{ ...protect.route({ invites: byAddress }), schema }`.
 
 ## Slow work
 
 `concurrency` limits how much runs at the same time. The plugin gives the place back when your handler has ended. For someone who is signed in, pass their ID, or an office shares the two places:
 
 <!-- ts
-import { fastifyLimits, ip } from "@limitwell/fastify";
-import Fastify from "fastify";
+import { fastifyLimits } from "@limitwell/fastify";
+import Fastify, { type FastifyRequest } from "fastify";
+import { addressKey } from "limitwell";
 const app = Fastify();
 const plugin = () => fastifyLimits(limits);
+const byAddress = (request: FastifyRequest) => addressKey(request.ip);
 declare const protect: ReturnType<typeof plugin>;
 declare function makeExport(signal: AbortSignal | undefined): Promise<string>;
 -->
@@ -138,7 +144,7 @@ const limits = defineLimits({
   exports: concurrency(2),
 });
 
-app.get("/export", protect.route({ exports: ip }), async (request, reply) => {
+app.get("/export", protect.route({ exports: byAddress }), async (request, reply) => {
   try {
     return await makeExport(protect.held(request)?.signal);
   } catch (error) {
@@ -207,7 +213,7 @@ const app = Fastify({ trustProxy: "10.0.0.5" }); // the address of your proxy
 
 If the proxy runs on the same machine, write [`"loopback"`](https://fastify.dev/docs/latest/Reference/Server/#trustproxy). Don't write a number: Fastify may then trust no proxy, and all visitors share one count.
 
-With `true`, visitors can make up their address, unless [your host replaces the header](../reference/notices.md#framework-trusts-every-proxy). On a server that they reach without a proxy, leave `trustProxy` off. Behind a CDN or several proxies, the package [hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right one.
+With `true`, visitors can make up their address, unless [your host replaces the header](../reference/notices.md#framework-trusts-every-proxy). On a server that they reach without a proxy, leave `trustProxy` off. Behind a CDN or several proxies, [Hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right one.
 
 ## A caller from the body
 

@@ -52,7 +52,7 @@ it.each([
   {
     name: "@limitwell/fastify",
     exported: fastify,
-    names: ["HeaderStyle", "beforeHandler", "fastifyLimits", "ip"],
+    names: ["HeaderStyle", "beforeHandler", "fastifyLimits"],
   },
   { name: "@limitwell/metrics-prometheus", exported: prometheus, names: ["prometheus"] },
   { name: "@limitwell/store-redis", exported: redis, names: ["redis"] },

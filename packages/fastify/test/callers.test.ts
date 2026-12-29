@@ -1,9 +1,10 @@
 import type { FastifyRequest, FastifyServerOptions } from "fastify";
-import { addressKey } from "limitwell";
+import { addressKey, concurrency } from "limitwell";
 import { describe, expect, it } from "vitest";
-import { beforeHandler, fastifyLimits, ip } from "../src/index.ts";
+import { beforeHandler, fastifyLimits } from "../src/index.ts";
 import { moveTimeByHand, pass, SECOND, until } from "./moved-time.ts";
-import { describeEachWay, me, sendBodyOn, watchLimits } from "./test-app.ts";
+import { byAddress, describeEachWay, me, sendBodyOn, watchLimits } from "./test-app.ts";
+import { Work } from "./work.ts";
 
 moveTimeByHand();
 
@@ -83,7 +84,7 @@ describeEachWay("who is counted, on $way with $version", ({ fastify, rate }) => 
   ])("is one address behind $what", async ({ trustProxy, forwarded, counted, says }) => {
     const { limits, codes } = watchLimits({ perCaller: rate(5, minute) });
     const app = fastify({ trustProxy });
-    await app.register(fastifyLimits(limits), { perCaller: ip });
+    await app.register(fastifyLimits(limits), { perCaller: byAddress });
     app.get("/", ok);
     const headers = forwarded === undefined ? {} : { "x-forwarded-for": forwarded };
     await app.inject({ url: "/", remoteAddress: PROXY, headers });
@@ -109,12 +110,12 @@ describeEachWay("who is counted, on $way with $version", ({ fastify, rate }) => 
       const inner = [1, 2].map(() => watchLimits({ perCaller: rate(100, minute) }));
       const start = async () => {
         const app = fastify({ trustProxy: true });
-        app.get("/outside", async (request) => ip(request));
+        app.get("/outside", async (request) => byAddress(request));
         await app.register(async (scope) => {
-          await scope.register(fastifyLimits(outer.limits), { perCaller: ip });
+          await scope.register(fastifyLimits(outer.limits), { perCaller: byAddress });
           for (const [index, { limits }] of inner.entries())
             await scope.register(async (deeper) => {
-              await deeper.register(fastifyLimits(limits), { perCaller: ip });
+              await deeper.register(fastifyLimits(limits), { perCaller: byAddress });
               deeper.get(`/${index}`, ok);
             });
         });
@@ -132,16 +133,16 @@ describeEachWay("who is counted, on $way with $version", ({ fastify, rate }) => 
       expect(all()).toEqual([...trustsAll, ...trustsAll]);
     });
 
-    it("is told what to write, and not at each start of an app that names its callers by itself", async () => {
+    it("is told what to write, once a limit counts by address", async () => {
       const { limits, notices } = watchLimits({ perCaller: rate(5, minute) });
       const app = fastify({ trustProxy: true });
       const protect = fastifyLimits(limits);
-      await app.register(protect, { perCaller: (request) => addressKey(request.ip) });
+      await app.register(protect, { perCaller: () => "ada" });
       app.get("/", ok);
-      app.get("/by-ip", protect.route({ perCaller: ip }), ok);
+      app.get("/by-address", protect.route({ perCaller: byAddress }), ok);
       await app.inject("/");
       expect(notices).toEqual([]);
-      await app.inject("/by-ip");
+      await app.inject("/by-address");
       expect(notices.map(({ message }) => message)).toEqual([
         'limitwell FRAMEWORK_TRUSTS_EVERY_PROXY: trustProxy is true, so visitors can make up their address and get around your limits, unless your proxy replaces X-Forwarded-For. Name the address of your proxy: fastify({ trustProxy: "10.0.0.5" })',
       ]);
@@ -159,29 +160,102 @@ describeEachWay("who is counted, on $way with $version", ({ fastify, rate }) => 
     const other = new Proxy(app, {
       ownKeys: (all) => Reflect.ownKeys(all).filter((key) => !own.includes(key)),
     });
-    await fastifyLimits(limits)(other, { perCaller: ip });
+    await fastifyLimits(limits)(other, { perCaller: byAddress });
     app.get("/", ok);
     expect((await app.inject("/")).statusCode).toBe(200);
     expect(codes()).toEqual([]);
   });
 
-  it("is told how to write `ip` when it is called by the app", () => {
-    expect(() => (ip as () => unknown)()).toThrow("Write `ip` without parentheses");
-  });
-
   it("is told what to write when a proxy isn't trusted, and what not to write", async () => {
     const { limits, notices } = watchLimits({ perCaller: rate(5, minute) });
     const app = fastify();
-    await app.register(fastifyLimits(limits), { perCaller: ip });
+    await app.register(fastifyLimits(limits), { perCaller: byAddress });
     app.get("/", ok);
     await app.inject({ url: "/", headers: { "x-forwarded-for": "1.2.3.4" } });
     expect(notices[0]?.message).toMatch(/fastify\(\{ trustProxy: ".+" \}\).*With true/);
   });
 
+  describe("behind Cloudflare and a proxy of one's own", () => {
+    const visitor = "1.2.3.4";
+    const cloudflare = "198.51.100.1";
+    const forwarded = {
+      "x-forwarded-for": `${visitor}, ${cloudflare}`,
+      "cf-connecting-ip": visitor,
+    };
+
+    it.each<{
+      what: string;
+      trustProxy: NonNullable<FastifyServerOptions["trustProxy"]>;
+      who?: (request: FastifyRequest) => string | { id: string; plan: "free" };
+      headers?: Readonly<Record<string, string>>;
+      says: readonly string[];
+    }>([
+      { what: "only the proxy is trusted", trustProxy: PROXY, says: reported },
+      {
+        what: "only the proxy is trusted, and callers have a plan",
+        trustProxy: PROXY,
+        who: (request) => ({ id: byAddress(request), plan: "free" }),
+        says: reported,
+      },
+      { what: "both are trusted", trustProxy: [PROXY, cloudflare], says: [] },
+      { what: "everybody is trusted", trustProxy: true, says: trustsAll },
+      { what: "nobody is trusted, that is said first", trustProxy: false, says: reported },
+      {
+        what: "the app finds the visitor in another way, such as with Hopwalk",
+        trustProxy: false,
+        who: () => addressKey(visitor),
+        says: [],
+      },
+      {
+        what: "the header holds no address",
+        trustProxy: PROXY,
+        headers: { ...forwarded, "cf-connecting-ip": "nobody" },
+        says: [],
+      },
+    ])("says once what is wrong when $what", async ({ trustProxy, who, headers, says }) => {
+      const { limits, codes } = watchLimits({ perCaller: rate({ free: 5, paid: 9 }, minute) });
+      const app = fastify({ trustProxy });
+      const name = who ?? byAddress;
+      await app.register(fastifyLimits(limits), {
+        perCaller: (request) => {
+          const caller = name(request);
+          return typeof caller === "string" ? { id: caller, plan: "free" } : caller;
+        },
+      });
+      app.get("/", ok);
+      await app.inject({ url: "/", remoteAddress: PROXY, headers: headers ?? forwarded });
+      expect(codes()).toEqual(says);
+    });
+
+    it("leads to Hopwalk", async () => {
+      const { limits, notices } = watchLimits({ perCaller: rate(5, minute) });
+      const app = fastify({ trustProxy: PROXY });
+      await app.register(fastifyLimits(limits), { perCaller: byAddress });
+      app.get("/", ok);
+      await app.inject({ url: "/", remoteAddress: PROXY, headers: forwarded });
+      expect(notices.map(({ message }) => message)).toEqual([
+        "limitwell PROXY_NOT_TRUSTED: visitors come through Cloudflare, but the address that is counted isn't theirs, so many of them count as one caller. Hopwalk finds the right one: https://github.com/Gamote/hopwalk/blob/main/docs/frameworks/fastify.md. If you don't use Cloudflare, somebody has made its header up, and you can ignore this",
+      ]);
+    });
+  });
+
+  it("is still looked at after many requests, now and then", async () => {
+    const { limits, codes } = watchLimits({ perCaller: rate(1000, minute) });
+    const app = fastify();
+    await app.register(fastifyLimits(limits), { perCaller: byAddress });
+    app.get("/", ok);
+    const askTimes = async (times: number, headers = {}) => {
+      for (let asked = 0; asked < times; asked += 1) await app.inject({ url: "/", headers });
+    };
+    await askTimes(100);
+    await askTimes(101, { "x-forwarded-for": "1.2.3.4" });
+    expect(codes()).toEqual(reported);
+  });
+
   it("is one caller for all addresses that can't be read, and that is reported with the text", async () => {
     const { limits, notices } = watchLimits({ perCaller: rate(2, minute) });
     const app = fastify({ trustProxy: () => true });
-    await app.register(fastifyLimits(limits), { perCaller: ip });
+    await app.register(fastifyLimits(limits), { perCaller: byAddress });
     app.get("/", ok);
     const all: number[] = [];
     for (const forwarded of ["unknown", "_hidden", "somebody"]) {
@@ -239,13 +313,37 @@ describeEachWay("who is counted, on $way with $version", ({ fastify, rate }) => 
       });
       const protect = fastifyLimits(limits);
       await app.register(protect);
-      app.get("/", protect.route({ perCaller: ip }, { runWhenCallerLeft: true }), ok);
+      app.get("/", protect.route({ perCaller: byAddress }, { runWhenCallerLeft: true }), ok);
       void app.inject({ url: "/", headers });
       await until(
         async () => (await limits.inspect({ perCaller: addressKey("") })).perCaller?.left === 4,
       );
       expect(notices.map(({ code }) => code)).toEqual(says.map(() => "CALLER_MISSING"));
       for (const [index, words] of says.entries()) expect(notices[index]?.message).toContain(words);
+    },
+  );
+
+  // With a proxy to trust, Fastify throws when such a request is asked for its address, so the smallest plan counts.
+  it.each([
+    { trustProxy: false, plan: "the plan too", says: [] },
+    { trustProxy: PROXY, plan: "no plan", says: ["SIZE_UNUSABLE"] },
+  ])(
+    "is still the address of the arrival, and $plan, when a hook sends the body on before the limit is asked, with trustProxy $trustProxy",
+    async ({ trustProxy, says }) => {
+      const { limits, codes } = watchLimits({ open: concurrency({ free: 3, paid: 9 }) });
+      const app = fastify({ trustProxy });
+      await app.register(fastifyLimits(limits), {
+        open: (request) => ({ id: byAddress(request), plan: "free" }),
+      });
+      app.addHook("preValidation", async (request) => sendBodyOn(request));
+      const work = new Work();
+      app.post("/", work.run);
+      void app.inject({ method: "POST", url: "/", remoteAddress: PROXY, payload: { a: 1 } });
+      await until(() => work.open === 1);
+      const caller = { id: addressKey(PROXY), plan: "free" } as const;
+      expect((await limits.inspect({ open: caller })).open?.left).toBe(2);
+      expect(codes()).toEqual(says);
+      work.end();
     },
   );
 
@@ -258,7 +356,7 @@ describeEachWay("who is counted, on $way with $version", ({ fastify, rate }) => 
       },
     });
     app.addHook("onRequest", async (request) => sendBodyOn(request));
-    await app.register(fastifyLimits(limits), { perCaller: ip });
+    await app.register(fastifyLimits(limits), { perCaller: byAddress });
     app.get("/", ok);
     void app.inject({ url: "/", headers: { "x-visitor": "1.2.3.4" } });
     const caller = { perCaller: addressKey("1.2.3.4") };
@@ -339,7 +437,7 @@ describeEachWay("who is counted, on $way with $version", ({ fastify, rate }) => 
     const { limits } = watchLimits({ perCaller: rate(5, minute), constructor: rate(5, minute) });
     const app = fastify();
     await app.register(fastifyLimits(limits), {
-      perCaller: ip,
+      perCaller: byAddress,
       constructor: beforeHandler(() => "ada"),
     });
     app.get("/", ok);

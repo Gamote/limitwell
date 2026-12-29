@@ -1,0 +1,83 @@
+import { addressKey, NoticeCode } from "limitwell";
+import type { Adapter } from "limitwell/adapter";
+
+/** What `addressKey` makes of everything that is no address. */
+export const NO_ADDRESS = addressKey("");
+
+/** What a framework says about the address that it has for a request. */
+export interface AddressSource {
+  /** One for each app, which is told only once that it trusts everybody. */
+  readonly app: object;
+  readonly headers: Readonly<Record<string, string | readonly string[] | undefined>>;
+  /** The address as the framework has it, for a notice. */
+  readonly text: string;
+  /** Does the app take the address of a caller from anybody? */
+  readonly trustsEverybody: boolean;
+  /** Why the address isn't taken from the header `X-Forwarded-For`. Absent where it is. */
+  readonly distrust?: string | undefined;
+  /** The connection has closed, so the request may have no address any more. That says nothing about the settings. */
+  readonly isClosed: boolean;
+  /** Something has taken the connection off the request, as `undici` does when it sends its body on. */
+  readonly isDetached: boolean;
+}
+
+/** The words of a framework for its setting. */
+export interface ProxySetting {
+  /** Such as `trustProxy`. */
+  readonly name: string;
+  /** How an app names the address of its proxy. */
+  readonly example: string;
+  /** Where Hopwalk explains itself for this framework. */
+  readonly hopwalk: string;
+}
+
+const told = new WeakSet<object>();
+
+/**
+ * Some of the limits count by the address that the framework has, however the app has written that. Is it the visitor's?
+ * With a wrong setting it isn't, and nobody would notice. Whoever finds the address in another way is never asked.
+ */
+export function watchAddress(
+  adapter: Adapter,
+  key: string,
+  { source, setting }: { source: AddressSource; setting: ProxySetting },
+): void {
+  const { app, headers, text, trustsEverybody, distrust, isClosed, isDetached } = source;
+  const { name, example, hopwalk } = setting;
+  if (trustsEverybody && !told.has(app)) {
+    told.add(app);
+    adapter.notice({
+      code: NoticeCode.FRAMEWORK_TRUSTS_EVERY_PROXY,
+      message: `${name} is true, so visitors can make up their address and get around your limits, unless your proxy replaces X-Forwarded-For. Name the address of your proxy: ${example}`,
+    });
+  }
+  if (isDetached && key === NO_ADDRESS)
+    adapter.notice({
+      code: NoticeCode.CALLER_MISSING,
+      message:
+        "the request has no address any more, since its body was sent on to another server before, so all callers like this one count together. Let the limit stand above whatever sends it on",
+    });
+  if (isDetached || isClosed) return;
+  if (headers["x-forwarded-for"] !== undefined && distrust !== undefined)
+    adapter.notice({
+      code: NoticeCode.PROXY_NOT_TRUSTED,
+      message: `requests carry X-Forwarded-For, but ${distrust}, so everybody behind the proxy counts as one caller. Name its address: ${example}. With true, callers could choose their own`,
+    });
+  else if (!trustsEverybody && comesFromElsewhere(headers["cf-connecting-ip"], key))
+    adapter.notice({
+      code: NoticeCode.PROXY_NOT_TRUSTED,
+      message: `visitors come through Cloudflare, but the address that is counted isn't theirs, so many of them count as one caller. Hopwalk finds the right one: ${hopwalk}. If you don't use Cloudflare, somebody has made its header up, and you can ignore this`,
+    });
+  if (key === NO_ADDRESS)
+    adapter.notice({
+      code: NoticeCode.CALLER_MISSING,
+      message: `the address "${text.slice(0, 60)}" can't be read, so all callers like this one count together. Look at what ${name} says`,
+    });
+}
+
+/** Does Cloudflare name another visitor than the one that is counted? */
+function comesFromElsewhere(named: string | readonly string[] | undefined, key: string): boolean {
+  if (typeof named !== "string") return false;
+  const visitor = addressKey(named);
+  return visitor !== NO_ADDRESS && visitor !== key;
+}

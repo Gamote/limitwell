@@ -1,9 +1,9 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { concurrency, everyone, failures, rate } from "limitwell";
 import { expect, it } from "vitest";
-import { beforeHandler, fastifyLimits, ip } from "../src/index.ts";
+import { beforeHandler, fastifyLimits } from "../src/index.ts";
 import { moveTimeByHand, pass, SECOND, settle, until } from "./moved-time.ts";
-import { describeEachFastify, me, watchLimits } from "./test-app.ts";
+import { byAddress, describeEachFastify, me, watchLimits } from "./test-app.ts";
 import { Work } from "./work.ts";
 
 moveTimeByHand();
@@ -37,7 +37,7 @@ describeEachFastify(
         return (await app.inject({ method: "POST", url: "/", payload })).statusCode;
       };
       const left = async () => (await limits.inspect({ perAddress: me })).perAddress?.left;
-      return { app, ask, left, mark: protect.route({ perAddress: ip, perAccount }) };
+      return { app, ask, left, mark: protect.route({ perAddress: byAddress, perAccount }) };
     }
 
     it("lets others behind the same address in while guesses wait at one account", async () => {
@@ -131,11 +131,15 @@ describeEachFastify(
       await app.register(protect);
       const work = new Work();
       const cost = { tokens: 4000 };
-      app.post("/", protect.route({ tokens: ip, atOnce: ip }, { cost }), async (request) => {
-        await work.run();
-        protect.held(request)?.setCost({ tokens: 500 });
-        return "answer";
-      });
+      app.post(
+        "/",
+        protect.route({ tokens: byAddress, atOnce: byAddress }, { cost }),
+        async (request) => {
+          await work.run();
+          protect.held(request)?.setCost({ tokens: 500 });
+          return "answer";
+        },
+      );
       const ask = async () =>
         (await app.inject({ method: "POST", url: "/", payload: {} })).statusCode;
       const left = async () => (await limits.inspect({ tokens: me })).tokens?.left;
@@ -148,13 +152,13 @@ describeEachFastify(
       const { limits } = watchLimits({ perCaller, perHour, tokens });
       const protect = fastifyLimits(limits);
       const app = fastify();
-      await app.register(protect, { perCaller: ip, perHour: ip });
+      await app.register(protect, { perCaller: byAddress, perHour: byAddress });
       const bodies: unknown[] = [];
       const cost = ({ body }: FastifyRequest) => {
         bodies.push(body);
         return { tokens: 4000 };
       };
-      const mark = protect.route({ tokens: beforeHandler(ip) }, { cost });
+      const mark = protect.route({ tokens: beforeHandler(byAddress) }, { cost });
       app.post("/", mark, async () => "answer");
       await app.inject({ method: "POST", url: "/", payload: { text: "hello" } });
       expect(bodies).toEqual([{ text: "hello" }]);
@@ -214,7 +218,7 @@ describeEachFastify(
       });
       app.get(
         "/",
-        protect.route({ open: () => everyone, perUser: beforeHandler(ip) }),
+        protect.route({ open: () => everyone, perUser: beforeHandler(byAddress) }),
         async () => {
           await sleep(30);
           return "x";
@@ -279,7 +283,7 @@ describeEachFastify(
         });
         const protect = fastifyLimits(limits);
         const app = fastify();
-        await app.register(protect, { perAddress: ip });
+        await app.register(protect, { perAddress: byAddress });
         const perUser = ({ headers }: FastifyRequest) => String(headers["x-user"]);
         app.post("/", protect.route({ perUser, model }), () => sleep(100));
         const ask = async (user: string, remoteAddress: string) => {

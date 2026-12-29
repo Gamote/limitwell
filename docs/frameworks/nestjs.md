@@ -199,7 +199,7 @@ app.set("trust proxy", "10.0.0.5"); // your proxy, or "loopback" on the same mac
 
 On Fastify, pass it on as `new FastifyAdapter({ trustProxy: "10.0.0.5" })`.
 
-With `true`, visitors can make up their address, unless your host replaces the header `X-Forwarded-For`. Behind a CDN or several proxies, the package [hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right one.
+With `true`, visitors can make up their address, unless your host replaces the header `X-Forwarded-For`. Behind a CDN or several proxies, [Hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right one.
 
 ## Stop when the caller leaves
 

@@ -10,9 +10,10 @@ import type {
 } from "fastify";
 import { concurrency, failures, rate, skip } from "limitwell";
 import { describe, expect, it } from "vitest";
-import { beforeHandler, fastifyLimits, ip } from "../src/index.ts";
+import { beforeHandler, fastifyLimits } from "../src/index.ts";
 import { moveTimeByHand, pass, SECOND, settle, until } from "./moved-time.ts";
 import {
+  byAddress,
   describeEachConnection,
   describeEachFastify,
   me,
@@ -116,7 +117,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
     const app = new TestApp(connection);
     await app.app.register(protect);
     let checked = 0;
-    app.app.post("/", protect.route({ signIns: ip }), async (request, reply) => {
+    app.app.post("/", protect.route({ signIns: byAddress }), async (request, reply) => {
       checked += 1;
       await settle();
       return isRight(request) ? "in" : reply.code(401).send("no");
@@ -184,7 +185,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
         const { protect } = limitSignIns(1);
         const work = new Work();
         const app = new TestApp(connection);
-        await app.app.register(protect, { signIns: ip });
+        await app.app.register(protect, { signIns: byAddress });
         app.app.addHook("onSend", async (_request, reply) => {
           await settle();
           const status = reply.getHeader("x-status");
@@ -220,7 +221,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
         const { protect } = limitSignIns(1);
         const work = new Work();
         const app = new TestApp(connection);
-        await app.app.register(protect, { signIns: ip });
+        await app.app.register(protect, { signIns: byAddress });
         app.app.route({
           method: ["GET", "POST"],
           url: "/",
@@ -258,14 +259,14 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
         const { protect } = limitSignIns(1);
         const work = new Work();
         const app = new TestApp(connection);
-        if (stands === "below") await app.app.register(protect, { signIns: ip });
+        if (stands === "below") await app.app.register(protect, { signIns: byAddress });
         app.app.addHook(hook as "preHandler", async (request, reply) => {
           if (request.headers["x-slow"]) await work.run();
           if (!isRight(request)) return reply.code(401).send({ no: "entry" });
           return undefined;
         });
         app.app.addHook("preSerialization", async () => settle());
-        if (stands === "above") await app.app.register(protect, { signIns: ip });
+        if (stands === "above") await app.app.register(protect, { signIns: byAddress });
         app.app.route({ method: ["GET", "POST"], url: "/", handler: async () => "in" });
         await app.listen();
         const headers = { "x-slow": "yes", ...withPassword(password).headers };
@@ -313,7 +314,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
     async ({ add }) => {
       const { protect, left } = limitSignIns(5);
       const app = new TestApp(connection);
-      await app.app.register(protect, { signIns: ip });
+      await app.app.register(protect, { signIns: byAddress });
       const check = new Work();
       add(app.app, check.run);
       await app.listen();
@@ -344,7 +345,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
       const { protect, left } = limitSignIns(5);
       const isNamed = limit === "the route names";
       const app = new TestApp(connection);
-      await app.app.register(protect, isNamed ? {} : { signIns: ip });
+      await app.app.register(protect, isNamed ? {} : { signIns: byAddress });
       let begun = 0;
       const check = async (request: FastifyRequest) => {
         begun += 1;
@@ -352,7 +353,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
         await once(signal, "abort");
         throw thrown ?? signal.reason;
       };
-      const mark = isNamed ? protect.route({ signIns: ip }) : {};
+      const mark = isNamed ? protect.route({ signIns: byAddress }) : {};
       if (where === "a hook") app.app.addHook("preHandler", check);
       app.app.get("/", mark, where === "a hook" ? async () => "in" : check);
       await app.listen();
@@ -374,9 +375,9 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
     const { limits } = watchLimits({ badTokens: failures(1, quarter), searches: rate(9, quarter) });
     const protect = fastifyLimits(limits, { failed });
     const app = new TestApp(connection);
-    await app.app.register(protect, { badTokens: ip });
+    await app.app.register(protect, { badTokens: byAddress });
     let begun = 0;
-    app.app.get("/", protect.route({ searches: ip }), async (request) => {
+    app.app.get("/", protect.route({ searches: byAddress }), async (request) => {
       begun += 1;
       const { signal } = protect.held(request) as { signal: AbortSignal };
       if (begun === 1) await once(signal, "abort");
@@ -396,7 +397,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
     const app = new TestApp(connection);
     await app.app.register(protect);
     const work = new Work();
-    const mark = protect.route({ signIns: ip }, { runWhenCallerLeft: true });
+    const mark = protect.route({ signIns: byAddress }, { runWhenCallerLeft: true });
     app.app.get("/", mark, async () => {
       await work.run();
       throw new Error("the database is away");
@@ -416,7 +417,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
     await app.app.register(protect);
     const hook = new Work();
     app.app.addHook("onSend", async () => void (await hook.run()));
-    app.app.get("/", protect.route({ signIns: ip }), async () => {
+    app.app.get("/", protect.route({ signIns: byAddress }), async () => {
       throw new Error("the database is away");
     });
     await app.listen();
@@ -443,7 +444,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
       const { protect, left, codes } = limitSignIns(5);
       const app = new TestApp(connection);
       app.app.setErrorHandler(() => undefined);
-      await app.app.register(protect, { signIns: ip });
+      await app.app.register(protect, { signIns: byAddress });
       const work = new Work();
       app.app.get("/", (_request, reply) => {
         void work.run().then(() => reply.send("in"));
@@ -473,14 +474,14 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
       const app = new TestApp(connection);
       const protect = fastifyLimits(limits, { failed: () => true });
       const isOwn = limit === "of its own";
-      if (stands === "below") await app.app.register(protect, isOwn ? {} : { signIns: ip });
+      if (stands === "below") await app.app.register(protect, isOwn ? {} : { signIns: byAddress });
       app.app.addContentTypeParser("text/own", (_request, body, done) => {
         body.on("data", () => undefined);
         body.on("end", () => done(null, "x"));
         body.on("error", isOwn ? done : () => undefined);
       });
-      app.app.post("/", isOwn ? protect.route({ signIns: ip }) : {}, async () => "in");
-      if (stands === "above") await app.app.register(protect, { signIns: ip });
+      app.app.post("/", isOwn ? protect.route({ signIns: byAddress }) : {}, async () => "in");
+      if (stands === "above") await app.app.register(protect, { signIns: byAddress });
       await app.listen();
       const leaves = await app.send("/", { method: "POST", type: "text/own" });
       leaves.body.write("a");
@@ -500,7 +501,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
       checked += 1;
       throw Object.assign(new Error("wrong signature"), { statusCode: 401 });
     });
-    app.app.post("/", protect.route({ signIns: ip }), async () => "in");
+    app.app.post("/", protect.route({ signIns: byAddress }), async () => "in");
     await app.listen();
     const slow = await app.send("/", { method: "POST", type: "text/signed" });
     slow.body.write("a");
@@ -521,7 +522,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
     const app = new TestApp(connection);
     await app.app.register(protect);
     const check = new Work();
-    app.app.post("/", protect.route({ signIns: ip }), async (_request, reply) => {
+    app.app.post("/", protect.route({ signIns: byAddress }), async (_request, reply) => {
       await check.run();
       return reply.code(401).send("no");
     });
@@ -549,7 +550,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
       await check.run();
       return reply.code(401).send("no");
     });
-    app.app.post("/", protect.route({ signIns: ip }), async () => "in");
+    app.app.post("/", protect.route({ signIns: byAddress }), async () => "in");
     await app.listen();
     const slow = await app.send("/", { method: "POST", type: "application/json" });
     slow.body.write("{");
@@ -567,7 +568,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
     await app.app.register(protect);
     const hook = new Work();
     app.app.addHook("onSend", async () => void (await hook.run()));
-    app.app.get("/", protect.route({ signIns: ip }), (request, reply) => {
+    app.app.get("/", protect.route({ signIns: byAddress }), (request, reply) => {
       reply.code(isRight(request) ? 200 : 401).send("x");
     });
     await app.listen();
@@ -594,7 +595,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
         await hook.run();
         if (!isRight(request)) reply.code(401);
       });
-      app.app.get("/", protect.route({ signIns: ip }), async (_request, reply) => {
+      app.app.get("/", protect.route({ signIns: byAddress }), async (_request, reply) => {
         await work.run();
         reply.send({ ok: true });
       });
@@ -619,7 +620,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
     async ({ add }) => {
       const { protect, left } = limitSignIns(5);
       const app = new TestApp(connection);
-      await app.app.register(protect, { signIns: ip });
+      await app.app.register(protect, { signIns: byAddress });
       const slow = new Work();
       add(app.app, slow);
       app.app.get("/", async () => "in");
@@ -648,7 +649,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
         await check.run();
         if (!isRight(request)) reply.code(401).send("no");
       });
-      app.app.get("/", protect.route({ signIns: ip }), async () => "in");
+      app.app.get("/", protect.route({ signIns: byAddress }), async () => "in");
       await app.listen();
       const leaves = await app.send("/", withPassword(password));
       await until(() => check.open === 1);
@@ -677,7 +678,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
     async ({ end, says }) => {
       const { protect, left, codes } = limitSignIns(5);
       const app = new TestApp(connection);
-      await app.app.register(protect, { signIns: ip });
+      await app.app.register(protect, { signIns: byAddress });
       const work = new Work();
       app.app.get("/", (_request, reply) => {
         reply.hijack();
@@ -746,13 +747,13 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
       const isNamed = limit === "its route";
       const { protect, left } = limitSignIns(5);
       const app = new TestApp(connection);
-      await app.app.register(protect, isNamed ? {} : { signIns: ip });
+      await app.app.register(protect, isNamed ? {} : { signIns: byAddress });
       const check = new Work();
       const judge = async (_request: FastifyRequest, reply: FastifyReply) => {
         await check.run();
         answer(reply);
       };
-      const mark = isNamed ? protect.route({ signIns: ip }) : {};
+      const mark = isNamed ? protect.route({ signIns: byAddress }) : {};
       if (where === "hook") app.app.get("/", { ...mark, preHandler: judge }, async () => "in");
       else app.app.get("/", mark, judge);
       await app.listen();
@@ -775,7 +776,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
       await check.run();
       throw Object.assign(new Error("wrong signature"), { statusCode: 401 });
     });
-    app.app.post("/", protect.route({ signIns: ip }), async () => "in");
+    app.app.post("/", protect.route({ signIns: byAddress }), async () => "in");
     await app.listen();
     const leaves = await app.send("/", { method: "POST", type: "text/signed" });
     leaves.body.end("a guess");
@@ -792,7 +793,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
     await app.app.register(protect);
     const check = new Work();
     const stopped = [check];
-    app.app.post("/", protect.route({ signIns: ip }), async (_request, reply) => {
+    app.app.post("/", protect.route({ signIns: byAddress }), async (_request, reply) => {
       for (const one of stopped.splice(0)) {
         await one.run();
         throw new Error("stopped");
@@ -839,7 +840,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
     const hook = new Work();
     await app.app.register(protect);
     app.app.addHook("onRequest", (_request, reply) => check(reply, hook));
-    const callers = { signIns: ip, perAccount: beforeHandler(() => "ada") };
+    const callers = { signIns: byAddress, perAccount: beforeHandler(() => "ada") };
     app.app.get("/", protect.route(callers), async () => "in");
     await app.listen();
     const leaves = await app.send("/");
@@ -887,7 +888,7 @@ describeEachConnection("a sign-in over $protocol with $version", (connection) =>
             if (check(request, reply)) done();
           });
         if (stands === "above") addCheck();
-        await app.app.register(protect, { signIns: ip });
+        await app.app.register(protect, { signIns: byAddress });
         if (stands === "below") addCheck();
         app.app.get("/", async () => "in");
         await app.listen();
@@ -922,7 +923,7 @@ describeEachFastify("a sign-in, with $version", ({ fastify }) => {
   ])("fails when the handler $way", async ({ refuse }) => {
     const { protect } = limitSignIns(1);
     const app = fastify();
-    await app.register(protect, { signIns: ip });
+    await app.register(protect, { signIns: byAddress });
     app.post("/", async (_request, reply) => refuse(reply));
     expect(await askTimes(app, 2)).toEqual([401, 429]);
   });
@@ -940,13 +941,13 @@ describeEachFastify("a sign-in, with $version", ({ fastify }) => {
         });
         const protect = fastifyLimits(limits, { failed });
         const app = fastify();
-        await app.register(protect, { open: ip });
+        await app.register(protect, { open: byAddress });
         let checked = 0;
         const check = async (_request: FastifyRequest, reply: FastifyReply) => {
           checked += 1;
           return reply.code(401).send("no");
         };
-        const mark = protect.route({ signIns: ip });
+        const mark = protect.route({ signIns: byAddress });
         app.post("/", { ...mark, [hook]: check }, async () => "in");
         await askTimes(app, 20, asking);
         expect(checked).toBe(5);
@@ -993,7 +994,7 @@ describeEachFastify("a sign-in, with $version", ({ fastify }) => {
     });
     const app = fastify();
     await app.register(protect);
-    app.post("/", protect.route({ signIns: beforeHandler(ip) }), async () => "in");
+    app.post("/", protect.route({ signIns: beforeHandler(byAddress) }), async () => "in");
     const headers = { "content-type": "application/json" };
     expect(await askTimes(app, 1, { headers, payload: "{" })).toEqual([400]);
     expect(codes()).toEqual([]);
@@ -1022,7 +1023,7 @@ describeEachFastify("a sign-in, with $version", ({ fastify }) => {
         });
       if (stands === "above") addCheck();
       await app.register(protect, {
-        signIns: ip,
+        signIns: byAddress,
         perUser: beforeHandler((request) => users.get(request) ?? ""),
       });
       if (stands === "below") addCheck();
@@ -1059,7 +1060,7 @@ describeEachFastify("a sign-in, with $version", ({ fastify }) => {
         },
       });
       const app = fastify();
-      await app.register(protect, { perAddress: ip });
+      await app.register(protect, { perAddress: byAddress });
       const perEmail = beforeHandler(({ body }) => (body as { email: string }).email);
       app.post("/", protect.route({ perEmail }), async () => "in");
       await askTimes(app, 1, { payload: { email: "ada" } });
@@ -1081,10 +1082,10 @@ describeEachFastify("a sign-in, with $version", ({ fastify }) => {
     const app = fastify();
     const isError = (_request: FastifyRequest, reply: FastifyReply) => reply.statusCode >= 400;
     await app.register(fastifyLimits(limits, { failed: isError }), {
-      signIns: ip,
+      signIns: byAddress,
       perCaller: ({ url }) => url,
     });
-    await app.register(fastifyLimits(others.limits), { more: ip });
+    await app.register(fastifyLimits(others.limits), { more: byAddress });
     app.post("/:any", async () => "in");
     expect(await askTimes(app, 2, { url: "/a" })).toEqual([200, 429]);
     expect(await askTimes(app, 1, { url: "/b" })).toEqual([200]);
@@ -1101,7 +1102,7 @@ describeEachFastify("a sign-in, with $version", ({ fastify }) => {
     const app = fastify();
     await app.register(protect);
     const perPerson = beforeHandler(({ body }) => (body as { email: string }).email);
-    app.post("/", protect.route({ perAddress: ip, perPerson }), async (request, reply) =>
+    app.post("/", protect.route({ perAddress: byAddress, perPerson }), async (request, reply) =>
       isRight(request) ? "in" : reply.code(401).send("no"),
     );
     const as = (email: string, password: string) => ({
@@ -1124,7 +1125,7 @@ describeEachFastify("a sign-in, with $version", ({ fastify }) => {
 
     interface Login {
       /** Besides the limit on failures. */
-      readonly callers?: { readonly nobody?: typeof ip };
+      readonly callers?: { readonly nobody?: typeof byAddress };
       readonly mark?: { readonly runWhenCallerLeft?: boolean };
       readonly route?: Omit<RouteShorthandOptions, "config">;
       readonly answer?: Answer;
@@ -1138,7 +1139,11 @@ describeEachFastify("a sign-in, with $version", ({ fastify }) => {
       const protect = fastifyLimits(limits, { failed });
       const app = fastify();
       await app.register(protect);
-      app.post("/", { ...protect.route({ signIns: ip, ...callers }, mark), ...route }, answer);
+      app.post(
+        "/",
+        { ...protect.route({ signIns: byAddress, ...callers }, mark), ...route },
+        answer,
+      );
       return { app, notices, codes };
     }
 
@@ -1248,7 +1253,7 @@ describeEachFastify("a sign-in, with $version", ({ fastify }) => {
       {
         what: "a refusal by another limit",
         status: 403,
-        login: { callers: { nobody: ip } },
+        login: { callers: { nobody: byAddress } },
       },
     ])("says nothing about $what", async ({ status, login = {}, asking }) => {
       const { app, codes } = await open(login);
@@ -1283,7 +1288,7 @@ describeEachFastify("a sign-in, with $version", ({ fastify }) => {
     it("says nothing where the limit holds for all routes, since those refuse for many reasons", async () => {
       const { protect, codes } = limitSignIns(5);
       const app = fastify();
-      await app.register(protect, { signIns: ip });
+      await app.register(protect, { signIns: byAddress });
       app.post("/", refuseWith(404));
       await askTimes(app, 40);
       expect(codes()).toEqual([]);

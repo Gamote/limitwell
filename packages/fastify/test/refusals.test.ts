@@ -1,10 +1,10 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { concurrency, failures, type Refused, StoreDown } from "limitwell";
 import { describe, expect, it } from "vitest";
-import { beforeHandler, type FastifyOptions, fastifyLimits, ip } from "../src/index.ts";
+import { beforeHandler, type FastifyOptions, fastifyLimits } from "../src/index.ts";
 import { moveTimeByHand, settle, until } from "./moved-time.ts";
 import { SlowStore } from "./slow-store.ts";
-import { describeEachWay, me, Protocol, TestApp, watchLimits } from "./test-app.ts";
+import { byAddress, describeEachWay, me, Protocol, TestApp, watchLimits } from "./test-app.ts";
 import { Work } from "./work.ts";
 
 moveTimeByHand();
@@ -37,7 +37,7 @@ describeEachWay("a refusal, on $way with $version", (version) => {
       calls.errors += 1;
       reply.code(500).send(error.message);
     });
-    await app.register(fastifyLimits(limits, options), { perCaller: ip });
+    await app.register(fastifyLimits(limits, options), { perCaller: byAddress });
     app.get("/", async () => {
       calls.handler += 1;
       return "x";
@@ -66,7 +66,7 @@ describeEachWay("a refusal, on $way with $version", (version) => {
   it("says what kind of limit it was, such as one on what runs at the same moment", async () => {
     const { limits } = watchLimits({ open: concurrency(1) });
     const app = fastify();
-    await app.register(fastifyLimits(limits), { open: ip });
+    await app.register(fastifyLimits(limits), { open: byAddress });
     const work = new Work();
     app.get("/", work.run);
     const first = app.inject("/").then(({ statusCode }) => statusCode);
@@ -102,7 +102,7 @@ describeEachWay("a refusal, on $way with $version", (version) => {
       const { limits } = watchLimits({ perCaller: rate(1, minute) });
       const app = fastify();
       app.addHook("preSerialization", async (_request, _reply, payload) => ({ data: payload }));
-      await app.register(fastifyLimits(limits, options), { perCaller: ip });
+      await app.register(fastifyLimits(limits, options), { perCaller: byAddress });
       const response = {
         "4xx": {
           type: "object",
@@ -193,7 +193,7 @@ describeEachWay("a refusal, on $way with $version", (version) => {
     const app = fastify();
     const calls = { handler: 0 };
     await app.register(protect);
-    app.get("/", protect.route({ tokens: ip }, { cost }), async () => {
+    app.get("/", protect.route({ tokens: byAddress }, { cost }), async () => {
       calls.handler += 1;
       return "x";
     });
@@ -271,7 +271,7 @@ describeEachWay("a refusal, on $way with $version", (version) => {
       const app = fastify();
       app.setErrorHandler((_error, _request, reply) => void reply.callNotFound());
       const protect = fastifyLimits(limits, { refuse: () => undefined });
-      await app.register(protect, { perCaller: beforeHandler(ip) });
+      await app.register(protect, { perCaller: beforeHandler(byAddress) });
       app.post("/", async () => "x");
       const ask = (payload: string) =>
         app.inject({
@@ -316,7 +316,7 @@ describeEachWay("a refusal, on $way with $version", (version) => {
     const work = new Work();
     const app = new TestApp({ ...version, protocol: Protocol.HTTP_1 });
     const refuse: Refuse = (refused) => void told.push(refused);
-    await app.app.register(fastifyLimits(limits, { refuse }), { open: ip });
+    await app.app.register(fastifyLimits(limits, { refuse }), { open: byAddress });
     app.app.get("/", work.run);
     await app.listen();
     const first = await app.send("/");
@@ -342,7 +342,11 @@ describeEachWay("a refusal, on $way with $version", (version) => {
         throw new Error("no template");
       },
     });
-    await app.register(protect, { signIns: ip, open: ip, late: beforeHandler(ip) });
+    await app.register(protect, {
+      signIns: byAddress,
+      open: byAddress,
+      late: beforeHandler(byAddress),
+    });
     app.get("/", async () => "x");
     expect((await app.inject("/")).statusCode).toBe(200);
     expect((await app.inject("/")).statusCode).toBe(500);

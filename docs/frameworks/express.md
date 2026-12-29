@@ -162,7 +162,7 @@ app.set("trust proxy", "10.0.0.5"); // the address of your proxy
 
 If the proxy runs on the same machine, write `"loopback"`.
 
-With `true`, visitors can make up their address, unless your host replaces the header `X-Forwarded-For`. Behind a CDN or several proxies, the package [hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right one.
+With `true`, visitors can make up their address, unless your host replaces the header `X-Forwarded-For`. Behind a CDN or several proxies, [Hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right one.
 
 ## Stop when the caller leaves
 

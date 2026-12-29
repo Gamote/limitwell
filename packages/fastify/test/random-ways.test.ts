@@ -13,7 +13,7 @@ import {
   skip,
 } from "limitwell";
 import { expect, it } from "vitest";
-import { beforeHandler, fastifyLimits, HeaderStyle, ip } from "../src/index.ts";
+import { beforeHandler, fastifyLimits, HeaderStyle } from "../src/index.ts";
 import { waitAtMost } from "./connections.ts";
 import { DAY, moveTimeByHand, pass, passToNext, SECOND, settle, until } from "./moved-time.ts";
 import { play } from "./random-app.ts";
@@ -21,6 +21,7 @@ import { type Random, randomFrom } from "./random-from.ts";
 import { HANDLERS, mayEndDuringAnswer, type Plan, planApp } from "./random-plan.ts";
 import { SlowStore } from "./slow-store.ts";
 import {
+  byAddress,
   type Connection,
   describeEachConnection,
   holdAlways,
@@ -52,7 +53,7 @@ function nameInTurn(...names: readonly unknown[]): NameCaller {
 
 /** What the functions of an app may say about the caller. */
 const CALLERS: Readonly<Record<string, NameCaller>> = {
-  "an address": ip,
+  "an address": byAddress,
   "a user": () => "ada",
   "a user with a plan": () => ({ id: 7, plan: "pro" }),
   "nobody at first": nameInTurn(undefined, "ada"),

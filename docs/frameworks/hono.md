@@ -173,7 +173,7 @@ function visitorIp(c: Context) {
 }
 ```
 
-Use it in place of `getConnInfo`. Behind a CDN or several proxies, the package [hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right address.
+Use it in place of `getConnInfo`. Behind a CDN or several proxies, [Hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right address.
 
 ## Streams
 

@@ -98,7 +98,7 @@ You should see your own address. If you see `1.2.3.4`, visitors can choose their
 
 ### Behind a CDN or several proxies
 
-A CDN has many addresses, and they change. [hopwalk](https://www.npmjs.com/package/hopwalk), a package by the author of Limitwell, knows them and finds the visitor:
+A CDN has many addresses, and they change. [Hopwalk](https://www.npmjs.com/package/hopwalk), a package by the author of Limitwell, knows them and finds the visitor:
 
 ```sh
 pnpm add hopwalk @hopwalk/adapter-node @hopwalk/proxy-cloudflare @hopwalk/ranges-cloudflare
@@ -120,7 +120,7 @@ export function visitorKey(request) {
 }
 ```
 
-Pass `visitorKey(request)` in place of `addressKey(ip)`. It reads Node's own request, and [hopwalk's pages](https://github.com/Gamote/hopwalk/blob/main/docs/README.md) cover other frameworks and CDNs.
+Pass `visitorKey(request)` in place of `addressKey(ip)`. It reads Node's own request, and [Hopwalk's pages](https://github.com/Gamote/hopwalk/blob/main/docs/README.md) cover other frameworks and CDNs.
 
 `WEAK` means that another customer of Cloudflare could send you a made-up address. Before you count wrong passwords this way, [make the address strong](https://github.com/Gamote/hopwalk/blob/main/docs/setups/cloudflare.md#make-cloudflares-address-strong).
 

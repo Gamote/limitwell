@@ -5,9 +5,10 @@ import { text } from "node:stream/consumers";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { addressKey, concurrency, failures, rate, skip } from "limitwell";
 import { expect, it, vi } from "vitest";
-import { beforeHandler, fastifyLimits, ip } from "../src/index.ts";
+import { beforeHandler, fastifyLimits } from "../src/index.ts";
 import { moveTimeByHand, pass, SECOND, settle, until } from "./moved-time.ts";
 import {
+  byAddress,
   describeEachConnection,
   describeEachFastify,
   describeEachWay,
@@ -34,7 +35,7 @@ describeEachConnection("a request with a body, over $protocol with $version", (c
     };
     const work = new Work();
     const app = new TestApp(connection);
-    await app.app.register(fastifyLimits(limits), { perCaller: ip, open: ip });
+    await app.app.register(fastifyLimits(limits), { perCaller: byAddress, open: byAddress });
     app.app.post("/", work.run);
     await app.listen();
     const slow = await app.send("/", { method: "POST", type: "application/json" });
@@ -81,7 +82,7 @@ describeEachConnection("a request with a body, over $protocol with $version", (c
       const work = new Work();
       const app = new TestApp(connection);
       app.app.addContentTypeParser("text/plain", (_request, _body, done) => done(null));
-      await app.app.register(fastifyLimits(limits), { open: ip });
+      await app.app.register(fastifyLimits(limits), { open: byAddress });
       // Over HTTP/1.1, Node closes a connection whose body it can't read, and a large answer breaks off.
       const answer = connection.protocol === Protocol.HTTP_2 ? "no".repeat(4_000_000) : "no";
       app.app.post("/", async (request, reply) => {
@@ -139,7 +140,7 @@ describeEachConnection("a request with a body, over $protocol with $version", (c
         const { limits } = watchLimits({ open: concurrency(1) });
         const app = new TestApp(connection);
         app.app.addContentTypeParser("text/plain", (_request, _body, done) => done(null));
-        if (isLimited) await app.app.register(fastifyLimits(limits), { open: ip });
+        if (isLimited) await app.app.register(fastifyLimits(limits), { open: byAddress });
         const ran: string[] = [];
         app.app.addHook("onResponse", async () => void ran.push("onResponse"));
         app.app.route({
@@ -166,7 +167,7 @@ describeEachConnection("a request with a body, over $protocol with $version", (c
   it("that is a HEAD, and whose body never ends, gives its place back when its answer is out", async () => {
     const { limits } = watchLimits({ open: concurrency(1) });
     const app = new TestApp(connection);
-    await app.app.register(fastifyLimits(limits), { open: ip });
+    await app.app.register(fastifyLimits(limits), { open: byAddress });
     app.app.get("/", async (_request, reply) => {
       setImmediate(() => reply.send("x"));
       return reply;
@@ -201,13 +202,13 @@ describeEachConnection("a request with a body, over $protocol with $version", (c
     ];
     const work = new Work();
     const app = new TestApp(connection);
-    await app.app.register(protect, { ofApp: ip });
+    await app.app.register(protect, { ofApp: byAddress });
     await app.app.register(async (scope) => {
-      await scope.register(protect, { ofScope: ip, signIns: ip });
-      await scope.register(protectMore, { open: ip });
+      await scope.register(protect, { ofScope: byAddress, signIns: byAddress });
+      await scope.register(protectMore, { open: byAddress });
       const marks = {
         ...protect.route({ ofRoute: readEmail }),
-        ...protectMore.route({ more: ip }),
+        ...protectMore.route({ more: byAddress }),
       };
       scope.post("/", marks, work.run);
     });
@@ -240,7 +241,7 @@ describeEachFastify("code behind a reply over HTTP/2, with $version", (version) 
       const { limits } = watchLimits({ limit });
       const app = new TestApp({ ...version, protocol: Protocol.HTTP_2 });
       app.app.addContentTypeParser("text/plain", (_request, _body, done) => done(null));
-      await app.app.register(fastifyLimits(limits), { limit: ip });
+      await app.app.register(fastifyLimits(limits), { limit: byAddress });
       const work = new Work();
       let isBehind = false;
       app.app.post("/", async (request, reply) => {
@@ -278,7 +279,7 @@ describeEachFastify(
         const order = async (isLimited: boolean) => {
           const { limits } = watchLimits({ open: concurrency(10) });
           const app = new TestApp({ fastify, protocol: Protocol.HTTP_2 });
-          if (isLimited) await app.app.register(fastifyLimits(limits), { open: ip });
+          if (isLimited) await app.app.register(fastifyLimits(limits), { open: byAddress });
           const ran: string[] = [];
           app.app.get("/large", (_request, reply) => {
             reply.hijack();
@@ -330,7 +331,7 @@ describeEachFastify(
       const { limits } = watchLimits({ open: concurrency(1) });
       const app = new TestApp({ ...version, protocol: Protocol.HTTP_2 });
       app.app.addContentTypeParser("text/plain", (_request, _body, done) => done(null));
-      await app.app.register(fastifyLimits(limits), { open: ip });
+      await app.app.register(fastifyLimits(limits), { open: byAddress });
       app.app.post("/", async (request, reply) => {
         await once(request.raw, "data");
         sendBodyOn(request);
@@ -410,7 +411,7 @@ describeEachFastify(
       const { limits } = watchLimits({ open: concurrency(1) });
       const app = new TestApp({ ...version, protocol: Protocol.HTTP_2 });
       app.app.addContentTypeParser("text/plain", (_request, _body, done) => done(null));
-      await app.app.register(fastifyLimits(limits), { open: ip });
+      await app.app.register(fastifyLimits(limits), { open: byAddress });
       const work = new Work();
       app.app.get("/first", ok);
       app.app.post("/", async (request, reply) => {
@@ -471,7 +472,7 @@ describeEachWay("a request whose body nobody has to wait for, on $way with $vers
     async ({ protocol, asking }) => {
       const { limits } = watchLimits({ perCaller: rate(5, minute), open: concurrency(1) });
       const app = new TestApp({ ...version, protocol });
-      await app.app.register(fastifyLimits(limits), { perCaller: ip, open: ip });
+      await app.app.register(fastifyLimits(limits), { perCaller: byAddress, open: byAddress });
       const work = new Work();
       app.app.route({ method: ["GET", "POST"], url: "/", handler: work.run });
       await app.listen();
@@ -492,7 +493,7 @@ describeEachWay("what a request says in its body, on $way with $version", ({ fas
     const { limits } = watchLimits({ perEmail: rate(1, minute), perCaller: rate(10, minute) });
     const protect = fastifyLimits(limits);
     const app = fastify();
-    await app.register(protect, { perCaller: ip });
+    await app.register(protect, { perCaller: byAddress });
     const schema = {
       body: {
         type: "object",
@@ -517,7 +518,7 @@ describeEachWay("what a request says in its body, on $way with $version", ({ fas
     const cost = beforeHandler(({ body }) => ({
       signIns: (body as { query: string }).query.split("signIn(").length - 1,
     }));
-    app.post("/", protect.route({ signIns: ip }, { cost }), ok);
+    app.post("/", protect.route({ signIns: byAddress }, { cost }), ok);
     const all: number[] = [];
     for (const times of [30, 0, 9, 1])
       all.push((await app.inject(post({ query: `{ ${"signIn(a) ".repeat(times)}}` }))).statusCode);
@@ -533,7 +534,7 @@ describeEachWay("what a request says in its body, on $way with $version", ({ fas
     const app = fastify();
     await app.register(protect);
     const cost = beforeHandler(({ body }) => ({ tokens: (body as { max: number }).max }));
-    app.post("/", protect.route({ perCaller: ip, tokens: ip }, { cost }), ok);
+    app.post("/", protect.route({ perCaller: byAddress, tokens: byAddress }, { cost }), ok);
     const broken = { method: "POST", url: "/", headers: { "content-type": "application/json" } };
     expect((await app.inject({ ...broken, payload: "{" } as object)).statusCode).toBe(400);
     expect((await app.inject(post({ max: 30 }))).statusCode).toBe(200);
@@ -552,7 +553,10 @@ describeEachWay("what a request says in its body, on $way with $version", ({ fas
     const work = new Work();
     const app = fastify();
     await app.register(protect);
-    const mark = protect.route({ open: ip, tokens: beforeHandler(ip) }, { cost: { tokens: 40 } });
+    const mark = protect.route(
+      { open: byAddress, tokens: beforeHandler(byAddress) },
+      { cost: { tokens: 40 } },
+    );
     app.post("/", mark, work.run);
     const first = app.inject(post({}));
     await until(() => work.open === 1);
@@ -570,8 +574,8 @@ describeEachWay("what a request says in its body, on $way with $version", ({ fas
     const protect = fastifyLimits(limits);
     const work = new Work();
     const app = fastify();
-    await app.register(protect, { open: ip });
-    app.get("/", protect.route({ perUser: beforeHandler(ip) }), work.run);
+    await app.register(protect, { open: byAddress });
+    app.get("/", protect.route({ perUser: beforeHandler(byAddress) }), work.run);
     const both = [app.inject("/"), app.inject("/")];
     await until(() => work.open === 1);
     await settle();
@@ -601,7 +605,7 @@ describeEachFastify("a cost, with $version", ({ fastify }) => {
     const { limits, codes } = limitTokens();
     const protect = fastifyLimits(limits);
     const app = fastify();
-    const who = { tokens: skips ? () => skip : ip };
+    const who = { tokens: skips ? () => skip : byAddress };
     await app.register(protect, isForAll ? who : {});
     app.get("/", isForAll ? {} : protect.route(who, cost && { cost }), ok);
     await app.inject("/");
@@ -638,7 +642,7 @@ describeEachFastify("a cost, with $version", ({ fastify }) => {
       const protect = fastifyLimits(limits);
       const app = fastify();
       await app.register(protect);
-      app.post("/", protect.route({ tokens: ip }, { cost }), ok);
+      app.post("/", protect.route({ tokens: byAddress }, { cost }), ok);
       const answer = await app.inject({ method: "POST", url: "/", payload: { max: 7 } });
       expect(answer.statusCode).toBe(400);
       expect(notices).toMatchObject([
@@ -653,12 +657,16 @@ describeEachFastify("a cost, with $version", ({ fastify }) => {
     const app = fastify();
     await app.register(protect);
     let left: number | undefined;
-    app.get("/", protect.route({ tokens: ip }, { cost: { tokens: 50 } }), async (request) => {
-      const held = protect.held(request);
-      left = held?.limits.tokens?.left;
-      held?.setCost({ tokens: 7 });
-      return "x";
-    });
+    app.get(
+      "/",
+      protect.route({ tokens: byAddress }, { cost: { tokens: 50 } }),
+      async (request) => {
+        const held = protect.held(request);
+        left = held?.limits.tokens?.left;
+        held?.setCost({ tokens: 7 });
+        return "x";
+      },
+    );
     await app.inject("/");
     expect(left).toBe(50);
     expect((await limits.inspect({ tokens: me })).tokens?.left).toBe(93);
@@ -675,9 +683,9 @@ describeEachFastify("a cost, with $version", ({ fastify }) => {
       const protect = fastifyLimits(limits);
       const app = fastify();
       await app.register(protect, {
-        early: ip,
-        late: beforeHandler(ip),
-        images: beforeHandler(ip),
+        early: byAddress,
+        late: beforeHandler(byAddress),
+        images: beforeHandler(byAddress),
       });
       const tell = async (request: FastifyRequest) => {
         protect.held(request)?.setCost({ tokens: 30 });
@@ -708,8 +716,8 @@ describeEachWay("what a request holds, on $way with $version", ({ fastify, rate 
       told.push(held && [held.limits.perCaller?.left, held.limits.late?.left]);
     };
     app.addHook("onRequest", tell);
-    const late = beforeHandler(ip);
-    app.get("/", protect.route({ perCaller: ip, late }), tell);
+    const late = beforeHandler(byAddress);
+    app.get("/", protect.route({ perCaller: byAddress, late }), tell);
     app.get("/late", protect.route({ late }), tell);
     app.get("/none", protect.none, tell);
     for (const url of ["/", "/late", "/none"]) await app.inject(url);
@@ -732,7 +740,7 @@ describeEachWay(
       return body;
     }
 
-    async function start(perCaller = ip, above?: (app: FastifyInstance) => unknown) {
+    async function start(perCaller = byAddress, above?: (app: FastifyInstance) => unknown) {
       const { limits, codes } = watchLimits({
         perCaller: version.rate(5, minute),
         open: concurrency(1),
@@ -762,7 +770,7 @@ describeEachWay(
         return answer();
       };
       app.app.post("/", handler);
-      app.app.post("/open", protect.route({ open: ip }), handler);
+      app.app.post("/open", protect.route({ open: byAddress }), handler);
       await app.listen();
       for (const url of ["/", "/open", "/open"]) {
         const sent = await app.send(url, { method: "POST", body: {} });
@@ -799,7 +807,7 @@ describeEachWay(
         const work = new Work();
         const app = new TestApp({ ...version, protocol: Protocol.HTTP_1 }, { trustProxy });
         app.app.addContentTypeParser("application/json", parseAndSendOn);
-        await app.app.register(fastifyLimits(limits), { open: ip });
+        await app.app.register(fastifyLimits(limits), { open: byAddress });
         app.app.post("/", work.run);
         await app.listen();
         const sent = await app.send("/", { method: "POST", body: {} });
@@ -847,16 +855,16 @@ describeEachWay(
       expect(signal?.reason).toMatchObject({ message: "The caller left" });
     });
 
-    it("still says what it holds, and that it has no address any more", async () => {
+    it("still says what it holds, also without an address", async () => {
       const { app, protect, codes } = await start();
       app.app.post("/", async (request) => {
         sendBodyOn(request);
-        return [protect.held(request)?.limits.perCaller?.left, ip(request)];
+        return [protect.held(request)?.limits.perCaller?.left, byAddress(request)];
       });
       await app.listen();
       const { body } = await app.ask("/", { method: "POST", body: {} });
       expect(JSON.parse(body)).toEqual([4, addressKey("")]);
-      expect(codes()).toEqual(["CALLER_MISSING"]);
+      expect(codes()).toEqual([]);
     });
   },
 );

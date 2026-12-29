@@ -96,6 +96,9 @@ export const describeEachConnection = describe.each(
 /** Whoever calls from this computer. */
 export const me = addressKey("127.0.0.1");
 
+/** As an app writes it that counts by address. */
+export const byAddress = (request: Pick<FastifyRequest, "ip">): string => addressKey(request.ip);
+
 /** What `undici` does to a request, also inside of a proxy, when it is through with its body or gives up. */
 export function sendBodyOn({ raw }: FastifyRequest): void {
   if (!("stream" in raw)) Object.assign(raw, { socket: null });

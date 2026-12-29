@@ -21,7 +21,7 @@ type AnyRequest = Pick<FastifyRequest, "id" | "server">;
 
 /**
  * The mark of a route. Pass it as the options of the route, or spread it to add others:
- * `{ ...protect.route({ login: ip }), schema }`. It travels under a symbol of its own, so nothing beside it replaces it,
+ * `{ ...protect.route({ login: byAddress }), schema }`. It travels under a symbol of its own, so nothing beside it replaces it,
  * and several marks on one route add up, whether they come from one limiter or from several.
  */
 export interface Route {
@@ -37,7 +37,7 @@ export interface Protect<L extends LimitMap> extends FastifyPluginAsync<WhoPerRe
    * `await` is missing, the app doesn't start. When it is never registered, that is only reported. For a limit that is
    * registered for all, the route's own function names the caller, so `{ perUser: () => skip }` leaves it out here.
    */
-  route<Who extends WhoPerRequest<L>>(who: Who & CheckRoute<L, Who>): Route;
+  route<Who extends WhoPerRequest<L>>(who: CheckRoute<L, Who> & Who): Route;
   /**
    * Limits for one route, with options. `await app.register(protect)` has to stand above it, as without options. An
    * option holds for the limits that are registered for all too, so here `who` may name none:

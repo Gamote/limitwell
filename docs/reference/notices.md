@@ -141,7 +141,9 @@ One caller has more than half of a full waiting line that all share, and somebod
 
 On Fastify, requests come through a proxy that it doesn't know, so all your visitors count as one. [Tell Fastify which proxy to trust](../frameworks/fastify.md#behind-a-proxy).
 
-If you have no proxy, someone sends the header `X-Forwarded-For` by hand, and you can ignore this. Other frameworks have no such notice, so [try it from outside](../guides/identify-callers.md#ip-addresses).
+The message can also say that your visitors come through Cloudflare, but that another address than theirs is counted. Then Fastify knows your own proxy, and not those of Cloudflare. Their addresses change, so let [Hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) find the visitor.
+
+If you have no proxy, or don't use Cloudflare, someone sends the header `X-Forwarded-For` or `CF-Connecting-IP` by hand, and you can ignore this. Other frameworks have no such notice, so [try it from outside](../guides/identify-callers.md#ip-addresses).
 
 ### `FRAMEWORK_TRUSTS_EVERY_PROXY` <a name="framework-trusts-every-proxy"></a>
 
@@ -149,17 +151,7 @@ Your Fastify app has `trustProxy: true`, so it believes the first address in the
 
 If the proxy is your own, [write its address](../frameworks/fastify.md#behind-a-proxy) in place of `true`.
 
-Some hosts replace whatever a visitor sends, as [Vercel does](https://vercel.com/docs/headers/request-headers). There `true` is right, as long as nobody can reach your app around the proxy. Name your callers with a function of your own instead of `ip`, and the notice is gone:
-
-```js
-import { addressKey } from "limitwell";
-
-await app.register(fastifyLimits(limits), {
-  perAddress: (request) => addressKey(request.ip),
-});
-```
-
-A request that none of your functions can name counts by `ip` all the same, so the notice comes back with it. [`CALLER_MISSING`](#caller-missing) says what to do then.
+Some hosts replace whatever a visitor sends, as [Vercel does](https://vercel.com/docs/headers/request-headers). There `true` is right, as long as nobody can reach your app around the proxy, and you can ignore this.
 
 ### `COST_UNUSABLE` <a name="cost-unusable"></a>
 

@@ -14,10 +14,10 @@ import {
   skip,
 } from "limitwell";
 import { describe, expect, it, vi } from "vitest";
-import { beforeHandler, fastifyLimits, ip } from "../src/index.ts";
+import { beforeHandler, fastifyLimits } from "../src/index.ts";
 import { MINUTE, moveTimeByHand, pass, SECOND } from "./moved-time.ts";
 import { SlowStore } from "./slow-store.ts";
-import { describeEachWay, me, watchLimits } from "./test-app.ts";
+import { byAddress, describeEachWay, me, watchLimits } from "./test-app.ts";
 
 moveTimeByHand();
 
@@ -43,7 +43,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     const { limits } = watchLimits({ perCaller: rate(100, minute) });
     const app = fastify();
     app.get("/before", ok);
-    await app.register(fastifyLimits(limits), { perCaller: ip });
+    await app.register(fastifyLimits(limits), { perCaller: byAddress });
     app.get("/a", ok);
     app.get("/orders/:id", ok);
     app.route({ method: ["PUT", "POST"], url: "/b", handler: ok });
@@ -81,7 +81,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     );
     const protect = fastifyLimits(limits);
     await app.register(protect);
-    app.get("/things", protect.route({ perCaller: ip }), ok);
+    app.get("/things", protect.route({ perCaller: byAddress }), ok);
     const all: number[] = [];
     for (const url of ["/things", "/THINGS", "/things/", "//things"])
       all.push((await app.inject(url)).statusCode);
@@ -96,10 +96,10 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     });
     const protect = fastifyLimits(limits);
     const app = fastify();
-    await app.register(protect, { ofApp: ip });
+    await app.register(protect, { ofApp: byAddress });
     await app.register(async (scope) => {
-      await scope.register(protect, { ofScope: ip });
-      scope.get("/", protect.route({ ofRoute: ip }), ok);
+      await scope.register(protect, { ofScope: byAddress });
+      scope.get("/", protect.route({ ofRoute: byAddress }), ok);
     });
     expect(await askTimes(app, 4)).toEqual([200, 429, 429, 429]);
     expect(await limits.inspect({ ofApp: me, ofScope: me, ofRoute: me })).toMatchObject({
@@ -113,10 +113,10 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     const { limits } = watchLimits({ ofApp: rate(10, minute), ofScope: rate(1, minute) });
     const protect = fastifyLimits(limits);
     const app = fastify();
-    await app.register(protect, { ofApp: ip });
+    await app.register(protect, { ofApp: byAddress });
     await app.register(async (scope) => {
       scope.get("/", ok);
-      await scope.register(protect, { ofScope: ip });
+      await scope.register(protect, { ofScope: byAddress });
     });
     expect(await askTimes(app, 2)).toEqual([200, 429]);
   });
@@ -127,7 +127,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     const app = fastify();
     app.post("/outside", ok);
     await app.register(async (api) => {
-      await api.register(protect, { perCaller: ip });
+      await api.register(protect, { perCaller: byAddress });
       api.post("/none", protect.none, ok);
       api.post("/hook", protect.route({}, { runWhenCallerLeft: true }), ok);
       api.post("/export", protect.route({}, { runWhenCallerLeft: false }), ok);
@@ -143,7 +143,10 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     async (place) => {
       const { limits } = watchLimits({ perCaller: rate(5, minute), late: rate(5, minute) });
       const app = fastify();
-      await app.register(fastifyLimits(limits), { perCaller: ip, late: beforeHandler(ip) });
+      await app.register(fastifyLimits(limits), {
+        perCaller: byAddress,
+        late: beforeHandler(byAddress),
+      });
       const findNothing = (_request: FastifyRequest, reply: FastifyReply) => {
         reply.callNotFound();
       };
@@ -164,10 +167,10 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     ];
     const app = fastify();
     app.get("/above", ok);
-    await app.register(fastifyLimits(rates.limits), { perCaller: ip });
+    await app.register(fastifyLimits(rates.limits), { perCaller: byAddress });
     expect(await askTimes(app, 1, "/above")).toEqual([200]);
     const other = fastify();
-    await other.register(fastifyLimits(open.limits), { open: ip });
+    await other.register(fastifyLimits(open.limits), { open: byAddress });
     expect(await askTimes(other, 1, "/nowhere")).toEqual([404]);
     expect([...rates.codes(), ...open.codes()]).toEqual([]);
   });
@@ -176,7 +179,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     const { limits } = watchLimits({ perCaller: rate(1, minute) });
     const protect = fastifyLimits(limits);
     const app = fastify();
-    await app.register(protect, { perCaller: ip });
+    await app.register(protect, { perCaller: byAddress });
     app.get("/", ok);
     app.get("/own", protect.route({ perCaller: () => "somebody" }), ok);
     app.get("/free", protect.route({ perCaller: () => skip }), ok);
@@ -254,7 +257,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       const protect = fastifyLimits(limits);
       const app = fastify();
       await app.register(protect);
-      await add(app, protect.route({ perCaller: ip }));
+      await add(app, protect.route({ perCaller: byAddress }));
       expect(await askTimes(app, 2)).toEqual(twice);
       expect((await app.inject({ method: "HEAD", url: "/" })).statusCode).toBe(429);
     });
@@ -271,11 +274,11 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
         const { limits } = watchLimits({ perCaller: rate(2, minute), open: concurrency(1) });
         const protect = fastifyLimits(limits);
         const app = fastify();
-        await app.register(protect, { open: ip });
+        await app.register(protect, { open: byAddress });
         app.addHook("onRoute", (route) => {
           route.config = replace(route.config);
         });
-        const mark = protect.route({ perCaller: ip });
+        const mark = protect.route({ perCaller: byAddress });
         app.route({ method: ["GET", "POST"], url: "/", ...mark, handler: ok });
         expect(await askTimes(app, 2)).toEqual([200, 200]);
         expect(await askTimes(app, 1, "/", "POST")).toEqual([429]);
@@ -295,7 +298,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       app.addHook("onRoute", (route) => {
         route.config = {};
       });
-      app.get("/", { ...one.route({ first: ip }), ...two.route({ second: ip }) }, ok);
+      app.get("/", { ...one.route({ first: byAddress }), ...two.route({ second: byAddress }) }, ok);
       expect(await askTimes(app, 2)).toEqual(twice);
       expect((await b.limits.inspect({ second: me })).second?.left).toBe(8);
     });
@@ -309,7 +312,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
         if (url === "/" && method === "GET")
           app.route({ method, url: "/copy", handler, ...(preHandler && { preHandler }) });
       });
-      app.get("/", protect.route({ perCaller: ip }), ok);
+      app.get("/", protect.route({ perCaller: byAddress }), ok);
       expect(await askTimes(app, 1)).toEqual([200]);
       expect(await askTimes(app, 3, "/copy")).toEqual([200, 200, 429]);
     });
@@ -323,8 +326,8 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       const app = fastify();
       await app.register(protect);
       const marks = {
-        ...protect.route({ tokens: ip }, { cost: { tokens: 4 } }),
-        ...protect.route({ credits: ip }, { cost: () => ({ credits: 3 }) }),
+        ...protect.route({ tokens: byAddress }, { cost: { tokens: 4 } }),
+        ...protect.route({ credits: byAddress }, { cost: () => ({ credits: 3 }) }),
       };
       app.get("/", marks, ok);
       expect(await askTimes(app, 1)).toEqual([200]);
@@ -343,11 +346,11 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       ];
       const [protectA, protectB] = [fastifyLimits(a.limits), fastifyLimits(b.limits)];
       const app = fastify();
-      await app.register(protectA, { perCaller: ip });
+      await app.register(protectA, { perCaller: byAddress });
       await app.register(async (scope) => {
         await scope.register(protectB);
         const marks = {
-          ...protectA.route({ perCaller: ip }),
+          ...protectA.route({ perCaller: byAddress }),
           ...protectB.route({ perCaller: () => "ada" }),
         };
         scope.get("/both", marks, ok);
@@ -369,10 +372,10 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       const app = fastify();
       if (isAbove) await app.register(protect);
       await app.register(async (scope) => {
-        await scope.register(limitTo(9), { perCaller: ip });
+        await scope.register(limitTo(9), { perCaller: byAddress });
         scope.get("/", ok);
       });
-      await app.register(protect, { perCaller: ip });
+      await app.register(protect, { perCaller: byAddress });
       expect(await askTimes(app, 3)).toEqual([200, 200, 429]);
     });
 
@@ -386,7 +389,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       ];
       const [protectA, protectB] = [fastifyLimits(a.limits), copy.fastifyLimits(b.limits)];
       const app = fastify();
-      await app.register(protectA, { perCaller: ip });
+      await app.register(protectA, { perCaller: byAddress });
       await app.register(protectB, { perCaller: () => "ada" });
       app.get("/", async (request) =>
         [protectA, protectB].map(({ held }) => held(request)?.limits.perCaller?.left),
@@ -410,8 +413,8 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       await app.register(async (scope) => {
         scopeBefore = scope;
       });
-      await app.register(protectA, { perCaller: ip });
-      await app.register(protectB, { perCaller: ip });
+      await app.register(protectA, { perCaller: byAddress });
+      await app.register(protectB, { perCaller: byAddress });
       scopeBefore?.get("/", async (request) =>
         [protectA, protectB].map(({ held }) => held(request)?.limits.perCaller?.left),
       );
@@ -422,14 +425,14 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     it("don't start when they are made of the same limits, one inside the other, and do side by side", async () => {
       const { limits } = watchLimits({ perCaller: rate(1, minute) });
       const nested = fastify();
-      await nested.register(fastifyLimits(limits), { perCaller: ip });
+      await nested.register(fastifyLimits(limits), { perCaller: byAddress });
       nested.register(async (scope) => void (await scope.register(fastifyLimits(limits))));
       await expect(nested.ready()).rejects.toThrow("These limits are registered already");
       const beside = fastify();
       for (const prefix of ["/a", "/b"])
         beside.register(
           async (scope) => {
-            await scope.register(fastifyLimits(limits), { perCaller: ip });
+            await scope.register(fastifyLimits(limits), { perCaller: byAddress });
             scope.get("/", ok);
           },
           { prefix },
@@ -441,7 +444,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
   });
 
   describe("one plugin in the app and in its scopes", () => {
-    const names = { nothing: {}, perCaller: { perCaller: ip }, other: { other: ip } };
+    const names = { nothing: {}, perCaller: { perCaller: byAddress }, other: { other: byAddress } };
     type Named = keyof typeof names;
 
     function start() {
@@ -584,7 +587,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
         async add({ app, protect, limit }) {
           await app.register(async (scope) => {
             await limit(scope, "nothing");
-            scope.get("/", protect.route({ perCaller: ip }), ok);
+            scope.get("/", protect.route({ perCaller: byAddress }), ok);
           });
           await limit(app, "nothing");
         },
@@ -632,10 +635,10 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     it("name a scope by its code when the plugin met no route there", async () => {
       const { app, protect } = start();
       app.register(async function orders(scope) {
-        scope.register(protect, { perCaller: ip });
+        scope.register(protect, { perCaller: byAddress });
         scope.get("/", ok);
       });
-      app.register(protect, { perCaller: ip });
+      app.register(protect, { perCaller: byAddress });
       await expect(app.ready()).rejects.toThrow('above the scope "orders');
     });
   });
@@ -651,7 +654,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       {
         way: "above the plugin",
         build: async (app, protect) => {
-          app.get("/", protect.route({ perCaller: ip }), ok);
+          app.get("/", protect.route({ perCaller: byAddress }), ok);
           await app.register(protect);
         },
       },
@@ -659,21 +662,21 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
         way: "above the plugin, for want of an await",
         build: (app, protect) => {
           app.register(protect);
-          app.get("/", protect.route({ perCaller: ip }), ok);
+          app.get("/", protect.route({ perCaller: byAddress }), ok);
         },
       },
       {
         way: "beside the scope of a plugin that starts later",
         build: (app, protect) => {
           app.register(async (scope) => void (await scope.register(protect)));
-          app.get("/", protect.route({ perCaller: ip }), ok);
+          app.get("/", protect.route({ perCaller: byAddress }), ok);
         },
       },
       {
         way: "`protect.none` above the plugin",
         build: async (app, protect) => {
           app.get("/", protect.none, ok);
-          await app.register(protect, { perCaller: ip });
+          await app.register(protect, { perCaller: byAddress });
         },
       },
     ])("$way keeps the app from starting, and its line is named", async ({ build }) => {
@@ -696,10 +699,10 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       const beside = protectOne();
       const app = fastify();
       await app.register(async (scope) => void (await scope.register(beside.protect)));
-      app.get("/", beside.protect.route({ perCaller: ip }), ok);
+      app.get("/", beside.protect.route({ perCaller: byAddress }), ok);
       await app.ready();
       const never = protectOne();
-      fastify().get("/", never.protect.route({ perCaller: ip }), ok);
+      fastify().get("/", never.protect.route({ perCaller: byAddress }), ok);
       await pass(10 * SECOND);
       expect(beside.notices).toMatchObject([
         { code: "NOT_USED", limit: "perCaller", route: expect.stringMatching(line) },
@@ -715,8 +718,8 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       const app = fastify();
       await app.register(one.protect);
       const marks = {
-        ...one.protect.route({ perCaller: ip }),
-        ...other.protect.route({ perCaller: ip }),
+        ...one.protect.route({ perCaller: byAddress }),
+        ...other.protect.route({ perCaller: byAddress }),
       };
       app.get("/", marks, ok);
       await app.ready();
@@ -729,7 +732,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       const { protect, codes } = protectOne();
       const app = fastify();
       await app.register(protect);
-      app.get("/", JSON.parse(JSON.stringify(protect.route({ perCaller: ip }))), ok);
+      app.get("/", JSON.parse(JSON.stringify(protect.route({ perCaller: byAddress }))), ok);
       await app.ready();
       await pass(10 * SECOND);
       expect(codes()).toEqual(["NOT_USED"]);
@@ -737,7 +740,10 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
 
     it("isn't seen in a right app, also with a mark in a constant, one for a later app, and a plain route above", async () => {
       const { protect, codes } = protectOne();
-      const [mark, forLater] = [protect.route({ perCaller: ip }), protect.route({ perCaller: ip })];
+      const [mark, forLater] = [
+        protect.route({ perCaller: byAddress }),
+        protect.route({ perCaller: byAddress }),
+      ];
       const app = fastify();
       await app.register(protect);
       app.get("/", mark, ok);
@@ -750,8 +756,8 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       const plain = protectOne();
       const above = fastify();
       above.get("/above", ok);
-      await above.register(plain.protect, { perCaller: ip });
-      above.get("/", plain.protect.route({ perCaller: ip }), ok);
+      await above.register(plain.protect, { perCaller: byAddress });
+      above.get("/", plain.protect.route({ perCaller: byAddress }), ok);
       await above.ready();
       await pass(2 * MINUTE);
       expect([...codes(), ...plain.codes()]).toEqual([]);
@@ -763,14 +769,14 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       mistake: "an unknown limit for all routes",
       make: (app) =>
         app.register(fastifyLimits(watchLimits({ a: rate(1, minute) }).limits), {
-          b: ip,
+          b: byAddress,
         } as object),
       says: 'There is no limit called "b". The limits are a',
     },
     {
       mistake: "an unknown limit for one route",
       make: () =>
-        fastifyLimits(watchLimits({ a: rate(1, minute) }).limits).route({ b: ip } as never),
+        fastifyLimits(watchLimits({ a: rate(1, minute) }).limits).route({ b: byAddress } as never),
       says: 'There is no limit called "b"',
     },
     {
@@ -783,7 +789,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       mistake: "a prefix, which Fastify ignores there",
       make: (app) =>
         app.register(fastifyLimits(watchLimits({ a: rate(1, minute) }).limits), {
-          a: ip,
+          a: byAddress,
           prefix: "/api",
         }),
       says: "Register it inside of a scope that has this prefix",
@@ -792,7 +798,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       mistake: "a level for the log, which Fastify ignores there",
       make: (app) =>
         app.register(fastifyLimits(watchLimits({ a: rate(1, minute) }).limits), {
-          a: ip,
+          a: byAddress,
           logLevel: "error",
         }),
       says: "Register it inside of a scope that has this logLevel",
@@ -818,7 +824,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
         fastifyLimits(watchLimits({ a: rate(1, minute), b: rate(1, minute) }).limits).route(
           {} as never,
         ),
-      says: "Name at least one limit, such as { a: ip }. ip counts by address, so it also limits visitors who aren't signed in. When the limits for all routes are enough here, leave protect.route() out",
+      says: "Name at least one limit, such as { a: (request) => addressKey(request.ip) }. That counts by address, so it also limits visitors who aren't signed in. When the limits for all routes are enough here, leave protect.route() out",
     },
     {
       mistake: "a mark that names no limit, with options that say nothing",
@@ -827,7 +833,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
           cost: undefined,
           runWhenCallerLeft: undefined,
         } as object),
-      says: "Name at least one limit, such as { a: ip }",
+      says: "Name at least one limit, such as { a: (request) => addressKey(request.ip) }",
     },
     {
       mistake: "a status in place of `failed`",
@@ -897,13 +903,13 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
         await app.register(protect);
         app.get("/", { ...protect.route }, async () => "x");
       },
-      says: "`...protect.route` protects nothing without its limits. Write `...protect.route({ perUser: ip })`",
+      says: "`...protect.route` protects nothing without its limits. Write `...protect.route({ perUser: (request) => request.user.id })`",
     },
     {
       mistake: "a cost in a unit that no limit counts",
       make: () =>
         fastifyLimits(watchLimits({ a: rate(9, minute, { counts: "tokens" }) }).limits).route(
-          { a: ip },
+          { a: byAddress },
           { cost: { token: 5 } as never },
         ),
       says: 'No limit counts "token". The units are tokens',
@@ -912,7 +918,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       mistake: "a number for the cost",
       make: () =>
         fastifyLimits(watchLimits({ a: rate(9, minute, { counts: "tokens" }) }).limits).route(
-          { a: ip },
+          { a: byAddress },
           { cost: 5 as never },
         ),
       says: "`cost` names the units, such as { tokens: 5 }, or is a function that does",
@@ -936,12 +942,12 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     });
     const protect = fastifyLimits(limits);
     const app = fastify();
-    await app.register(protect, { perCaller: ip });
+    await app.register(protect, { perCaller: byAddress });
     app.get("/things", ok);
-    app.post("/ask", protect.route({ tokens: ip }, { cost: { tokens: 3 } }), ok);
+    app.post("/ask", protect.route({ tokens: byAddress }, { cost: { tokens: 3 } }), ok);
     app.put(
       "/ask",
-      protect.route({ tokens: ip }, { cost: (_request: FastifyRequest) => ({ tokens: 3 }) }),
+      protect.route({ tokens: byAddress }, { cost: (_request: FastifyRequest) => ({ tokens: 3 }) }),
       ok,
     );
     app.get("/health", protect.none, ok);
@@ -949,7 +955,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     app.get("/images", { exposeHeadRoute: false }, ok);
     app.head("/images", protect.none, ok);
     await app.register(async (scope) => {
-      await scope.register(protect, { tokens: ip });
+      await scope.register(protect, { tokens: byAddress });
       scope.get("/inside", ok);
     });
     await app.ready();
@@ -987,7 +993,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
         scope.get("/above", ok);
         // All requests take the callers of the last one.
         await scope.register(protect);
-        await scope.register(protect, { perCaller: ip });
+        await scope.register(protect, { perCaller: byAddress });
         scope.get("/below", ok);
       };
       await (stands === "in a scope" ? app.register(add) : add(app));
@@ -1014,7 +1020,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       where: "in a plugin of its own beside the routes",
       build: async (app, protect) => {
         await app.register(async (scope) => {
-          await scope.register(protect, { perCaller: ip });
+          await scope.register(protect, { perCaller: byAddress });
         });
         app.get("/", ok);
       },
@@ -1023,9 +1029,9 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     {
       where: "once more in a plugin of its own, with another limit",
       build: async (app, protect) => {
-        await app.register(protect, { perCaller: ip });
+        await app.register(protect, { perCaller: byAddress });
         await app.register(async (scope) => {
-          await scope.register(protect, { perUser: ip });
+          await scope.register(protect, { perUser: byAddress });
         });
         app.get("/", ok);
       },
@@ -1035,9 +1041,9 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       where: "around a scope that has routes",
       build: (app, protect) =>
         app.register(async (scope) => {
-          await scope.register(protect, { perCaller: ip });
+          await scope.register(protect, { perCaller: byAddress });
           await scope.register(async (inner) => {
-            await inner.register(protect, { perUser: ip });
+            await inner.register(protect, { perUser: byAddress });
             inner.get("/", ok);
           });
         }),
@@ -1047,7 +1053,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       where: "below the only route of the app",
       build: async (app, protect) => {
         app.get("/", ok);
-        await app.register(protect, { perCaller: ip });
+        await app.register(protect, { perCaller: byAddress });
       },
       says: [],
     },
@@ -1092,33 +1098,34 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     },
     {
       what: "a cost where its limit counts requests",
-      mark: (protect) => protect.route({ perCaller: ip }, { cost: { tokens: 60 } }),
+      mark: (protect) => protect.route({ perCaller: byAddress }, { cost: { tokens: 60 } }),
       says: "counts tokens",
     },
     {
       what: "the one of two costs that its limit doesn't count",
-      mark: (protect) => protect.route({ cents: ip }, { cost: { tokens: 60, cents: 1 } }),
+      mark: (protect) => protect.route({ cents: byAddress }, { cost: { tokens: 60, cents: 1 } }),
       says: "counts tokens",
     },
     {
       what: "two costs at once",
-      mark: (protect) => protect.route({ perCaller: ip }, { cost: { tokens: 60, cents: 1 } }),
+      mark: (protect) =>
+        protect.route({ perCaller: byAddress }, { cost: { tokens: 60, cents: 1 } }),
       says: "counts tokens or cents",
     },
     {
       what: "a function for the cost where every limit counts requests",
-      mark: (protect) => protect.route({ perCaller: ip }, { cost: () => ({ tokens: 60 }) }),
+      mark: (protect) => protect.route({ perCaller: byAddress }, { cost: () => ({ tokens: 60 }) }),
       says: "counts a unit",
     },
     {
       what: "no cost that a limit of the route counts",
-      mark: (protect) => protect.route({ tokens: ip }, { cost: { tokens: 60 } }),
+      mark: (protect) => protect.route({ tokens: byAddress }, { cost: { tokens: 60 } }),
       says: undefined,
     },
     {
       what: "no cost that another mark of the route counts",
       mark: (protect) => ({
-        ...protect.route({ tokens: ip }),
+        ...protect.route({ tokens: byAddress }),
         ...protect.route({}, { cost: { tokens: 60 } }),
       }),
       says: undefined,
@@ -1126,7 +1133,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     {
       what: "a cost in one of several marks, once, also beside a function",
       mark: (protect) => ({
-        ...protect.route({ cents: ip }, { cost: () => ({ cents: 1 }) }),
+        ...protect.route({ cents: byAddress }, { cost: () => ({ cents: 1 }) }),
         ...protect.route({}, { cost: { tokens: 60 } }),
         ...protect.route({}, { cost: { tokens: 70 } }),
       }),
@@ -1135,12 +1142,12 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     {
       what: "no cost that is left open",
       mark: (protect) =>
-        protect.route({ tokens: ip }, { cost: { tokens: 60, cents: undefined as never } }),
+        protect.route({ tokens: byAddress }, { cost: { tokens: 60, cents: undefined as never } }),
       says: undefined,
     },
     {
       what: "no function for the cost where a limit counts a unit, since nobody knows yet what it says",
-      mark: (protect) => protect.route({ cents: ip }, { cost: () => ({ tokens: 60 }) }),
+      mark: (protect) => protect.route({ cents: byAddress }, { cost: () => ({ tokens: 60 }) }),
       says: undefined,
     },
   ])("reports at the start $what", async ({ mark, says }) => {
@@ -1161,7 +1168,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     const app = fastify();
     await app.register(protect);
     app.get("/", protect.route({}, { cost: { tokens: 60 } }), ok);
-    await app.register(protect, { tokens: ip });
+    await app.register(protect, { tokens: byAddress });
     await app.ready();
     expect(notices).toEqual([]);
   });
@@ -1172,10 +1179,10 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     const { limits, notices } = watchLimits(all);
     const protect = fastifyLimits(limits);
     const app = fastify();
-    await app.register(protect, { ofAll: ip });
-    app.get("/", protect.route({ ofRoute: ip }), ok);
+    await app.register(protect, { ofAll: byAddress });
+    app.get("/", protect.route({ ofRoute: byAddress }), ok);
     const other = fastify();
-    await other.register(fastifyLimits(limits), { ofOtherApp: ip });
+    await other.register(fastifyLimits(limits), { ofOtherApp: byAddress });
     await Promise.all([app.ready(), other.ready()]);
     void (await limits.take({ byHand: "ada" })).ok;
     await pass(10 * MINUTE - 1);
@@ -1223,7 +1230,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       const store = Object.assign(new SlowStore(), { check: () => Promise.reject(error) });
       const app = fastify({ logger: { level: "warn", stream } });
       const limits = defineLimits({ perCaller: rate(1, minute) }, { store });
-      await app.register(fastifyLimits(limits), { perCaller: ip });
+      await app.register(fastifyLimits(limits), { perCaller: byAddress });
       app.get("/", ok);
       await app.inject("/");
       const said = lines.map((line) => JSON.parse(line));
@@ -1251,7 +1258,7 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
       const store = Object.assign(new SlowStore(), { check: ask });
       const app = fastify({ logger: { level: "warn", stream } });
       const limits = defineLimits({ perCaller: rate(1, minute) }, { store: store as Store });
-      await app.register(fastifyLimits(limits), { perCaller: ip });
+      await app.register(fastifyLimits(limits), { perCaller: byAddress });
       app.get("/", ok);
       await app.inject("/");
       expect(lines).toEqual([expect.stringContaining("STORE_DOWN")]);
