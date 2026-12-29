@@ -123,4 +123,4 @@ Start with a third of your connections. `maxWaiting` lets 60 more requests of th
 
 - [Let requests wait](waiting.md) explains the line, and how long it can get
 - [Redis](../stores/redis.md) makes the number hold for all your servers together
-- [`limits.run()`](../reference/calls.md#limitsrun) has every option
+- [See all options](../reference/calls.md#limitsrun) for work that you run

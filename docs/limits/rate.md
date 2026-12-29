@@ -49,4 +49,4 @@ In return, up to 119 requests can pass in a minute: 20 at once, and 99 more at t
 
 - [Pick a number](../guides/pick-a-number.md) that fits what your users do today
 - [Let requests wait](waiting.md) for room instead of refusing them
-- [`rate()`](../reference/settings.md#rate) has every option
+- [See all options](../reference/settings.md#rate) of a rate

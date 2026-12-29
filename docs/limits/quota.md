@@ -111,4 +111,4 @@ Use a quota for plans and contracts, and a rate to protect your servers. Don't b
 
 - [Offer plans](../guides/offer-plans.md) with a quota for each
 - [Refuse while the store is away](../stores/README.md#when-the-store-is-away), if each request costs you money
-- [`quota()`](../reference/settings.md#quota) has every option
+- [See all options](../reference/settings.md#quota) of a quota

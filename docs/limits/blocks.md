@@ -45,4 +45,4 @@ So count wrong passwords by address and account together, as [Protect a login](.
 
 ## Go further
 
-- [`block`](../reference/settings.md#block) lists what it can't be combined with
+- [See what a block can't be combined with](../reference/settings.md#block)

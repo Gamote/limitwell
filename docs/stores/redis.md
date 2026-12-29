@@ -152,4 +152,4 @@ const jobs = defineLimits({ perUser: concurrency(2) }, { name: "jobs", store });
 
 - [When Redis is away](README.md#when-the-store-is-away), your app keeps answering
 - [Share counts in a Redis Cluster](redis-cluster.md), if yours is one
-- [`redis()`](../reference/redis.md#redis) lists the rights it needs, and what it stores
+- [See which rights the store needs](../reference/redis.md#rights-in-redis), and [what it keeps in Redis](../reference/redis.md#what-is-stored-in-redis)

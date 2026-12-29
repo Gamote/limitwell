@@ -261,7 +261,7 @@ A limit on slow work or on failed attempts belongs at the route, below `express.
 
 ## Go further
 
-- [`expressLimits()`](../reference/express.md#expresslimits) lists every option, such as [your own answer](../reference/express.md#refuse) to a refused caller
+- [See all options](../reference/express.md#expresslimits), such as [your own answer](../reference/express.md#refuse) to a refused caller
 - [Switch to Limitwell](../guides/switch-to-limitwell.md#1-write-your-limits) from `express-rate-limit`
 - [Test your limits](../guides/test-your-limits.md)
 - [Go to production](../guides/go-to-production.md) with a short checklist

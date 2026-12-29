@@ -78,4 +78,4 @@ If you move slots to another server, move them as a whole, with [`CLUSTER MIGRAT
 
 - [Set up Redis](redis.md#set-up-redis) so that it keeps your counts, on each server of the cluster
 - [What works](redis.md#what-works) lists the versions and the clients
-- [`redis()`](../reference/redis.md#redis) lists the rights it needs on a cluster, and what it stores
+- [See which rights the store needs](../reference/redis.md#rights-in-redis) on a cluster, and [what it keeps there](../reference/redis.md#what-is-stored-in-redis)

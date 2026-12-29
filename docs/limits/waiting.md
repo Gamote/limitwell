@@ -88,5 +88,5 @@ If a request passes a limit for its address and one for its user, [say whose req
 
 ## Go further
 
-- [`overLimit`](../reference/settings.md#overlimit) says how many can wait, and how to change it
+- [Change how many can wait](../reference/settings.md#overlimit), and what happens to the others
 - [Call another API](../guides/call-another-api.md) without going over its limit

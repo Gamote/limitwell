@@ -278,7 +278,7 @@ If you have several sets of limits, such as one for [a login](#a-login), close t
 
 ## Go further
 
-- [`fastifyLimits()`](../reference/fastify.md#fastifylimits) lists every option, such as [your own answer](../reference/fastify.md#refuse) to a refused caller
+- [See all options](../reference/fastify.md#fastifylimits), such as [your own answer](../reference/fastify.md#refuse) to a refused caller
 - [Switch to Limitwell](../guides/switch-to-limitwell.md#1-write-your-limits) from `@fastify/rate-limit`
 - [Test your limits](../guides/test-your-limits.md)
 - [Go to production](../guides/go-to-production.md) with a short checklist
