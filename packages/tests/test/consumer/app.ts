@@ -1,8 +1,13 @@
 // An app that uses the packages as they are published. `scripts/check-package.ts` compiles and runs it.
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
-import { type ExpressOptions, expressLimits } from "@limitwell/express";
-import { beforeHandler, type FastifyOptions, fastifyLimits, HeaderStyle } from "@limitwell/fastify";
+import { type ExpressLimiterOptions, expressLimiter } from "@limitwell/express";
+import {
+  beforeHandler,
+  type FastifyLimiterOptions,
+  fastifyLimiter,
+  HeaderStyle,
+} from "@limitwell/fastify";
 import { type PrometheusOptions, prometheus } from "@limitwell/metrics-prometheus";
 import { Registry } from "@prometheus-io/client";
 import express from "express";
@@ -96,7 +101,7 @@ const attempts = {
   perAddress: rate(10, { minutes: 1 }),
   perEmail: failures(1, { minutes: 15 }),
 };
-export const options: FastifyOptions<typeof attempts> = {
+export const options: FastifyLimiterOptions<typeof attempts> = {
   failed: (_request, reply) => reply.statusCode === 401,
   headers: HeaderStyle.DRAFT_12,
 };
@@ -107,15 +112,15 @@ export const chooseRanges = (longest: number): PrometheusOptions["buckets"] => (
 export const chooseMetrics = (): PrometheusOptions => ({ buckets: chooseRanges(7200) });
 export const readRanges = () => chooseMetrics().buckets;
 export const metrics = prometheus(registry, chooseMetrics());
-export const protect = fastifyLimits(defineLimits(attempts, { observe: [metrics] }), options);
+export const limiter = fastifyLimiter(defineLimits(attempts, { observe: [metrics] }), options);
 const readEmail = beforeHandler(({ body }) => (body as { email: string }).email);
-export const signInLimits = protect.route({ perEmail: readEmail });
+export const signInLimits = limiter.route({ perEmail: readEmail });
 export const signInRoute = { ...signInLimits, logLevel: "warn" } as const;
 
 const app = fastify();
-await app.register(protect, { perAddress: (request) => addressKey(request.ip) });
+await app.register(limiter, { perAddress: (request) => addressKey(request.ip) });
 app.post("/sign-in", signInLimits, async (request, reply) => {
-  assert.equal(protect.held(request)?.limits.perEmail?.left, 0);
+  assert.equal(limiter.held(request)?.limits.perEmail?.left, 0);
   return reply.code(401).send("no");
 });
 const statuses: number[] = [];
@@ -130,14 +135,14 @@ assert.match(page, /limitwell_refused_total\{.*limit="perEmail".*\} 2/);
 assert.match(page, /limitwell_held_seconds_bucket\{le="7200",/);
 
 const attemptsOnExpress = { perEmail: failures(1, { minutes: 15 }) };
-export const expressOptions: ExpressOptions<typeof attemptsOnExpress> = {
+export const expressOptions: ExpressLimiterOptions<typeof attemptsOnExpress> = {
   failed: (_req, res) => res.statusCode === 401,
 };
-export const protectExpress = expressLimits(defineLimits(attemptsOnExpress), expressOptions);
-export const limitEmails = protectExpress({ perEmail: (req) => `${req.query["email"]}` });
+export const limiterOnExpress = expressLimiter(defineLimits(attemptsOnExpress), expressOptions);
+export const limitEmails = limiterOnExpress({ perEmail: (req) => `${req.query["email"]}` });
 const router = express.Router();
 router.get("/sign-in", limitEmails, (req, res) => {
-  assert.equal(protectExpress.held(req)?.limits.perEmail?.left, 0);
+  assert.equal(limiterOnExpress.held(req)?.limits.perEmail?.left, 0);
   res.status(401).send("no");
 });
 const server = express().use(router).listen(0);

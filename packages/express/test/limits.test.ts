@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { concurrency, everyone, failures, rate, skip } from "limitwell";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { expressLimits, HeaderStyle } from "../src/index.ts";
+import { expressLimiter, HeaderStyle } from "../src/index.ts";
 import {
   byAddress,
   describeEachExpress,
@@ -22,12 +22,12 @@ afterEach(() => {
 describeEachExpress("the limits of an app with $version", ({ express }) => {
   it("hold for what stands below them, and one for its route", async () => {
     const { limits, notices } = watchLimits({ all: rate(3, minute), one: rate(1, minute) });
-    const protect = expressLimits(limits);
+    const limiter = expressLimiter(limits);
     const app = express();
     app.get("/health", ok);
-    app.use(protect({ all: byAddress }));
+    app.use(limiter({ all: byAddress }));
     app.get("/", ok);
-    app.get("/one", protect({ one: byAddress }), ok);
+    app.get("/one", limiter({ one: byAddress }), ok);
     const { askTimes, ask } = bind(await Listening.start(app));
     expect(await askTimes(2, "/one")).toEqual([200, 429]);
     expect(await askTimes(2, "/")).toEqual([200, 429]);
@@ -43,12 +43,12 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
       tokens: rate(100, minute, { counts: "tokens" }),
       closed: rate(0, minute),
     });
-    const protect = expressLimits(limits);
+    const limiter = expressLimiter(limits);
     const app = express();
-    app.get("/", protect({ perCaller: byAddress }), ok);
-    const tokens = (cost: number) => protect({ tokens: byAddress }, { cost: { tokens: cost } });
+    app.get("/", limiter({ perCaller: byAddress }), ok);
+    const tokens = (cost: number) => limiter({ tokens: byAddress }, { cost: { tokens: cost } });
     app.get("/large", tokens(101), ok);
-    app.get("/closed", protect({ closed: byAddress }), ok);
+    app.get("/closed", limiter({ closed: byAddress }), ok);
     const { ask } = bind(await Listening.start(app));
     await ask("/");
     const { status, headers, body } = await ask("/");
@@ -70,14 +70,14 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
 
   it("hold in routers inside of routers, and count once for the same caller", async () => {
     const { limits, notices } = watchLimits({ all: rate(100, minute), open: concurrency(1) });
-    const protect = expressLimits(limits);
+    const limiter = expressLimiter(limits);
     const [app, outer, inner] = [express(), express.Router(), express.Router()];
-    app.use(protect({ all: byAddress, open: byAddress }));
-    outer.use(protect({ all: byAddress }));
+    app.use(limiter({ all: byAddress, open: byAddress }));
+    outer.use(limiter({ all: byAddress }));
     inner.get(
       "/:id",
-      protect({ all: byAddress, open: byAddress }),
-      protect({ all: () => "ada" }),
+      limiter({ all: byAddress, open: byAddress }),
+      limiter({ all: () => "ada" }),
       ok,
     );
     outer.use("/inner", inner);
@@ -92,15 +92,15 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
 
   it("add a cost of the route to what the app counts", async () => {
     const { limits, notices } = watchLimits({ tokens: rate(1000, minute, { counts: "tokens" }) });
-    const protect = expressLimits(limits);
+    const limiter = expressLimiter(limits);
     const app = express();
-    app.use(protect({ tokens: byAddress }, { cost: { tokens: 1 } }));
+    app.use(limiter({ tokens: byAddress }, { cost: { tokens: 1 } }));
     app.post(
       "/ask",
       express.json(),
-      protect({ tokens: byAddress }, { cost: (req) => ({ tokens: req.body.length }) }),
+      limiter({ tokens: byAddress }, { cost: (req) => ({ tokens: req.body.length }) }),
       (req, res) => {
-        protect.held(req)?.setCost({ tokens: 40 });
+        limiter.held(req)?.setCost({ tokens: 40 });
         res.send("ok");
       },
     );
@@ -125,14 +125,14 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
         ofTeam: tokens,
         requests: rate(9, minute),
       });
-      const protect = expressLimits(limits);
+      const limiter = expressLimiter(limits);
       const name = (names: readonly ("ofUser" | "ofTeam" | "requests")[]) =>
         Object.fromEntries(names.map((one) => [one, byAddress]));
       const cost = { tokens: 5 };
       const app = express();
-      app.use(first[0] === "requests" ? protect(name(first)) : protect(name(first), { cost }));
-      app.get("/", protect(name(second), { cost }), (req, res) => {
-        protect.held(req)?.setCost({ tokens: 40 });
+      app.use(first[0] === "requests" ? limiter(name(first)) : limiter(name(first), { cost }));
+      app.get("/", limiter(name(second), { cost }), (req, res) => {
+        limiter.held(req)?.setCost({ tokens: 40 });
         res.send("ok");
       });
       const { ask } = bind(await Listening.start(app));
@@ -148,12 +148,12 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
 
   it("take the real cost from each caller that one limit has counted", async () => {
     const { limits, codes } = watchLimits({ tokens: rate(1000, minute, { counts: "tokens" }) });
-    const protect = expressLimits(limits);
+    const limiter = expressLimiter(limits);
     const cost = { tokens: 5 };
     const app = express();
-    app.use(protect({ tokens: byAddress }, { cost }));
-    app.get("/", protect({ tokens: () => "ada" }, { cost }), (req, res) => {
-      const held = protect.held(req);
+    app.use(limiter({ tokens: byAddress }, { cost }));
+    app.get("/", limiter({ tokens: () => "ada" }, { cost }), (req, res) => {
+      const held = limiter.held(req);
       held?.setCost({ tokens: 40 });
       held?.setCost({ tokenz: 1 } as never);
       held?.setCost(null as never);
@@ -168,10 +168,10 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
 
   it("say where the body of a cost has to be read", async () => {
     const { limits, notices } = watchLimits({ tokens: rate(1000, minute, { counts: "tokens" }) });
-    const protect = expressLimits(limits);
+    const limiter = expressLimiter(limits);
     const app = express();
     const cost = (req: Request) => ({ tokens: req.body.size.length });
-    app.post("/ask", protect({ tokens: byAddress }, { cost }), express.json(), ok);
+    app.post("/ask", limiter({ tokens: byAddress }, { cost }), express.json(), ok);
     const { ask } = bind(await Listening.start(app));
     await ask("/ask", { method: "POST", body: "{}" });
     expect(notices).toMatchObject([
@@ -185,10 +185,10 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
 
   it("leave a caller out, and count all as one", async () => {
     const { limits } = watchLimits({ all: rate(1, minute), perCaller: rate(1, minute) });
-    const protect = expressLimits(limits);
+    const limiter = expressLimiter(limits);
     const app = express();
-    app.get("/free", protect({ perCaller: () => skip }), ok);
-    app.get("/shared", protect({ all: () => everyone }), ok);
+    app.get("/free", limiter({ perCaller: () => skip }), ok);
+    app.get("/shared", limiter({ all: () => everyone }), ok);
     const { askTimes } = bind(await Listening.start(app));
     expect(await askTimes(3, "/free")).toEqual([200, 200, 200]);
     expect(await askTimes(2, "/shared")).toEqual([200, 429]);
@@ -196,11 +196,11 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
 
   it("tell how much is left with every answer, and not with a redirect", async () => {
     const { limits } = watchLimits({ perCaller: rate(5, minute) });
-    const protect = expressLimits(limits, {
+    const limiter = expressLimiter(limits, {
       headers: [HeaderStyle.X_RATELIMIT, HeaderStyle.DRAFT_12],
     });
     const app = express();
-    app.use(protect({ perCaller: byAddress }));
+    app.use(limiter({ perCaller: byAddress }));
     app.get("/", ok);
     app.get("/moved", (_req, res) => res.redirect("/"));
     const { ask } = bind(await Listening.start(app));
@@ -221,10 +221,10 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
     const { limits } = watchLimits({ all: rate(5, minute) });
     const more = watchLimits({ ALL: rate(9, minute) });
     const app = express();
-    const protect = expressLimits(limits, { headers });
-    app.use(protect({ all: () => "ada" }));
-    app.use(expressLimits(more.limits, { headers })({ ALL: byAddress }));
-    app.get("/", protect({ all: byAddress }), ok);
+    const limiter = expressLimiter(limits, { headers });
+    app.use(limiter({ all: () => "ada" }));
+    app.use(expressLimiter(more.limits, { headers })({ ALL: byAddress }));
+    app.get("/", limiter({ all: byAddress }), ok);
     const { ask } = bind(await Listening.start(app));
     await limits.take({ all: "ada" });
     expect((await ask("/")).headers).toMatchObject({
@@ -237,9 +237,9 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
     const { limits } = watchLimits({ perCaller: rate(5, minute) });
     const more = watchLimits({ perVisitor: rate(5, minute) });
     const app = express();
-    app.use(expressLimits(limits, { headers: true })({ perCaller: byAddress }));
+    app.use(expressLimiter(limits, { headers: true })({ perCaller: byAddress }));
     const headers = HeaderStyle.DRAFT_12;
-    app.use(expressLimits(more.limits, { headers })({ perVisitor: byAddress }));
+    app.use(expressLimiter(more.limits, { headers })({ perVisitor: byAddress }));
     app.get("/", (_req, res) => res.redirect("/home"));
     const { ask } = bind(await Listening.start(app));
     const answer = await ask("/");
@@ -249,7 +249,7 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
 
   it("add nothing to an answer that has begun already", async () => {
     const { limits, notices } = watchLimits({ perCaller: rate(1, minute) });
-    const protect = expressLimits(limits, { headers: true });
+    const limiter = expressLimiter(limits, { headers: true });
     const app = express();
     app.use((_req, res, next) => {
       res.write("begun");
@@ -257,7 +257,7 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
       setTimeout(() => res.end(), 5);
       next();
     });
-    app.get("/", protect({ perCaller: byAddress }), (_req, res) => {
+    app.get("/", limiter({ perCaller: byAddress }), (_req, res) => {
       res.write(", and let in");
     });
     const { ask } = bind(await Listening.start(app));
@@ -268,12 +268,12 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
 
   it("answer as the app says, or in the standard format", async () => {
     const { limits, notices } = watchLimits({ perCaller: rate(1, minute) });
-    const own = expressLimits(limits, {
+    const own = expressLimiter(limits, {
       refuse: ({ limit }, req, res) => {
         if (req.path === "/own") res.status(420).send(`no more ${limit}`);
       },
     });
-    const standard = expressLimits(limits, { problemDetails: true });
+    const standard = expressLimiter(limits, { problemDetails: true });
     const app = express();
     app.get(["/own", "/default"], own({ perCaller: byAddress }), ok);
     app.get("/standard", standard({ perCaller: byAddress }), ok);
@@ -318,14 +318,14 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
       },
     ])("answer once, and with $what of the app", async ({ answer, status, body }) => {
       const { limits, notices } = watchLimits({ perCaller: size });
-      const protect = expressLimits(limits, { refuse: (_refused, _req, res) => answer(res) });
+      const limiter = expressLimiter(limits, { refuse: (_refused, _req, res) => answer(res) });
       const app = express();
       app.engine("ts", (_file, _options, callback) => {
         setImmediate(() => callback(null, "Later"));
       });
       app.set("views", import.meta.dirname);
       app.set("view engine", "ts");
-      app.get("/", protect({ perCaller: byAddress }), ok);
+      app.get("/", limiter({ perCaller: byAddress }), ok);
       app.use((error: Error, _req: Request, res: Response, _next: unknown) => {
         res.status(500).send(error.message);
       });
@@ -342,11 +342,11 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
     "never go on when `refuse` rejects with %s",
     async (thrown) => {
       const { limits } = watchLimits({ perCaller: rate(0, minute) });
-      const protect = expressLimits(limits, { refuse: () => Promise.reject(thrown) });
+      const limiter = expressLimiter(limits, { refuse: () => Promise.reject(thrown) });
       const ran: string[] = [];
       const app = express();
       app.set("env", "test");
-      app.get("/", protect({ perCaller: byAddress }), () => void ran.push("the handler"));
+      app.get("/", limiter({ perCaller: byAddress }), () => void ran.push("the handler"));
       app.use(() => void ran.push("what stands below"));
       const { ask } = bind(await Listening.start(app));
       expect((await ask("/")).status).toBe(500);
@@ -356,13 +356,13 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
 
   it("hand an error of `refuse` to the error handler of the app", async () => {
     const { limits } = watchLimits({ perCaller: rate(1, minute) });
-    const protect = expressLimits(limits, {
+    const limiter = expressLimiter(limits, {
       refuse: async () => {
         throw new Error("no template");
       },
     });
     const app = express();
-    app.get("/", protect({ perCaller: byAddress }), ok);
+    app.get("/", limiter({ perCaller: byAddress }), ok);
     app.use((error: Error, _req: Request, res: Response, _next: unknown) => {
       res.status(500).send(error.message);
     });
@@ -376,17 +376,17 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
       perCaller: rate(1, minute),
       tokens: rate(9, minute, { counts: "tokens" }),
     });
-    const protect = expressLimits(limits);
-    const call = protect as unknown as (...all: unknown[]) => unknown;
-    expect(() => call({})).toThrow("leave protect() out");
-    expect(() => call({}, { cost: { tokens: 5 } })).toThrow("leave protect() out");
+    const limiter = expressLimiter(limits);
+    const call = limiter as unknown as (...all: unknown[]) => unknown;
+    expect(() => call({})).toThrow("leave limiter() out");
+    expect(() => call({}, { cost: { tokens: 5 } })).toThrow("leave limiter() out");
     expect(() => call({ perCalle: byAddress })).toThrow("perCalle");
     expect(() => call({ perCaller: "ada" })).toThrow("(request) => ");
     expect(() => call({ perCaller: byAddress }, { costs: 1 })).toThrow('no option "costs"');
     const attempts = watchLimits({ logins: failures(5, minute) }).limits;
-    const build = expressLimits as unknown as (...all: unknown[]) => unknown;
+    const build = expressLimiter as unknown as (...all: unknown[]) => unknown;
     expect(() => build(attempts)).toThrow("failed: (req, res) => res.statusCode === 401");
-    expect(() => build({})).toThrow("expressLimits(defineLimits(");
+    expect(() => build({})).toThrow("expressLimiter(defineLimits(");
     const twins = watchLimits({ perUser: rate(1, minute), PERUSER: rate(1, minute) }).limits;
     expect(() => build(twins, { headers: HeaderStyle.DRAFT_12 })).toThrow("Rename one of them");
     expect(notices).toEqual([]);
@@ -399,24 +399,24 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
   it("say after ten minutes which of them no line of the app names", async () => {
     stopTime();
     const { limits, notices } = watchLimits({ used: rate(1, minute), never: rate(1, minute) });
-    const protect = expressLimits(limits);
-    express().use(protect({ used: byAddress }));
+    const limiter = expressLimiter(limits);
+    express().use(limiter({ used: byAddress }));
     await vi.advanceTimersByTimeAsync(10 * 60_000 - 1);
     expect(notices).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
     expect(notices).toMatchObject([{ code: "NOT_USED", limit: "never" }]);
   });
 
-  it("say so when `protect` is used without its limits", async () => {
+  it("say so when `limiter` is used without its limits", async () => {
     const { limits } = watchLimits({ perCaller: rate(1, minute) });
     const app = express();
-    app.use(expressLimits(limits) as unknown as ReturnType<typeof express.json>);
+    app.use(expressLimiter(limits) as unknown as ReturnType<typeof express.json>);
     app.use((error: Error, _req: Request, res: Response, _next: unknown) => {
       res.status(500).send(error.message);
     });
     app.get("/", ok);
     const { ask } = bind(await Listening.start(app));
-    expect((await ask("/")).body).toContain("app.use(protect({ perUser:");
+    expect((await ask("/")).body).toContain("app.use(limiter({ perUser:");
   });
 });
 

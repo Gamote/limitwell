@@ -2,7 +2,7 @@ import { Readable } from "node:stream";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { concurrency, Every, everyone, failures, OverLimit, quota } from "limitwell";
 import { expect, it } from "vitest";
-import { beforeHandler, fastifyLimits, HeaderStyle } from "../src/index.ts";
+import { beforeHandler, fastifyLimiter, HeaderStyle } from "../src/index.ts";
 import { moveTimeByHand, pass, SECOND, until } from "./moved-time.ts";
 import { SlowStore } from "./slow-store.ts";
 import { byAddress, describeEachWay, watchLimits } from "./test-app.ts";
@@ -25,7 +25,7 @@ describeEachWay("the headers, on $way with $version", ({ fastify, rate }) => {
   it("stand on every answer: errors, streams, addresses that lead nowhere, and every refusal", async () => {
     const { limits } = watchLimits({ perCaller: rate(5, minute) });
     const app = fastify();
-    await app.register(fastifyLimits(limits, { headers: true }), { perCaller: byAddress });
+    await app.register(fastifyLimiter(limits, { headers: true }), { perCaller: byAddress });
     app.get("/", ok);
     app.get("/stream", async () => Readable.from(["x"]));
     app.get("/error", async () => {
@@ -52,7 +52,7 @@ describeEachWay("the headers, on $way with $version", ({ fastify, rate }) => {
     const { limits } = watchLimits({ perCaller: rate(5, minute) });
     const app = fastify();
     const options = headers === undefined ? {} : { headers };
-    await app.register(fastifyLimits(limits, options), { perCaller: byAddress });
+    await app.register(fastifyLimiter(limits, options), { perCaller: byAddress });
     app.get("/", ok);
     expect(await ask(app)).toEqual(isShown ? [200, 5, 4, 60] : [200, ...NONE]);
   });
@@ -64,8 +64,8 @@ describeEachWay("the headers, on $way with $version", ({ fastify, rate }) => {
       watched: rate(5, minute, { overLimit: OverLimit.LOG_ONLY }),
     });
     const app = fastify();
-    const protect = fastifyLimits(limits, { headers: true, failed: () => false });
-    await app.register(protect, { signIns: byAddress, open: byAddress, watched: byAddress });
+    const limiter = fastifyLimiter(limits, { headers: true, failed: () => false });
+    await app.register(limiter, { signIns: byAddress, open: byAddress, watched: byAddress });
     app.get("/", ok);
     expect(await ask(app)).toEqual([200, ...NONE]);
   });
@@ -73,7 +73,7 @@ describeEachWay("the headers, on $way with $version", ({ fastify, rate }) => {
   it("never tell how much is left of a limit that everyone shares", async () => {
     const { limits } = watchLimits({ app: rate(10, minute), perCaller: rate(100, minute) });
     const app = fastify();
-    await app.register(fastifyLimits(limits, { headers: true }), {
+    await app.register(fastifyLimiter(limits, { headers: true }), {
       app: () => everyone,
       perCaller: byAddress,
     });
@@ -90,17 +90,17 @@ describeEachWay("the headers, on $way with $version", ({ fastify, rate }) => {
       late: rate(4, minute),
     });
     const others = watchLimits({ other: rate(2, minute), month: quota(3, Every.MONTH) });
-    const [protect, protectMore] = [
-      fastifyLimits(limits, { headers: true }),
-      fastifyLimits(others.limits, { headers: true }),
+    const [limiter, anotherLimiter] = [
+      fastifyLimiter(limits, { headers: true }),
+      fastifyLimiter(others.limits, { headers: true }),
     ];
     const app = fastify();
-    await app.register(protect, { large: byAddress, small: byAddress });
-    await app.register(protectMore);
+    await app.register(limiter, { large: byAddress, small: byAddress });
+    await app.register(anotherLimiter);
     app.get("/", ok);
-    app.get("/late", protect.route({ late: beforeHandler(byAddress) }), ok);
-    app.get("/other", protectMore.route({ other: byAddress }), ok);
-    app.get("/month", protectMore.route({ month: byAddress }), ok);
+    app.get("/late", limiter.route({ late: beforeHandler(byAddress) }), ok);
+    app.get("/other", anotherLimiter.route({ other: byAddress }), ok);
+    app.get("/month", anotherLimiter.route({ month: byAddress }), ok);
     app.get("/own", async (_request, reply) => reply.header("x-ratelimit-remaining", 77).send("x"));
     expect(await ask(app)).toEqual([200, 10, 9, 60]);
     expect(await ask(app, "/late")).toEqual([200, 4, 3, 60]);
@@ -121,11 +121,11 @@ describeEachWay("the headers, on $way with $version", ({ fastify, rate }) => {
     const work = new Work();
     const app = fastify();
     const failed = (_request: FastifyRequest, reply: FastifyReply) => reply.statusCode === 401;
-    const protect = fastifyLimits(limits, { headers: true, failed });
-    await app.register(protect, { perCaller: byAddress });
-    app.get("/open", protect.route({ open: byAddress }), work.run);
-    app.get("/open-late", protect.route({ open: beforeHandler(byAddress) }), ok);
-    app.get("/sign-in", protect.route({ signIns: byAddress }), async (_request, reply) =>
+    const limiter = fastifyLimiter(limits, { headers: true, failed });
+    await app.register(limiter, { perCaller: byAddress });
+    app.get("/open", limiter.route({ open: byAddress }), work.run);
+    app.get("/open-late", limiter.route({ open: beforeHandler(byAddress) }), ok);
+    app.get("/sign-in", limiter.route({ signIns: byAddress }), async (_request, reply) =>
       reply.code(401).send("no"),
     );
     const first = ask(app, "/open");
@@ -142,7 +142,7 @@ describeEachWay("the headers, on $way with $version", ({ fastify, rate }) => {
     const store = new SlowStore();
     const { limits } = watchLimits({ perCaller: rate(5, minute) }, { store });
     const app = fastify();
-    await app.register(fastifyLimits(limits, { headers: true }), { perCaller: byAddress });
+    await app.register(fastifyLimiter(limits, { headers: true }), { perCaller: byAddress });
     app.get("/", ok);
     expect(await ask(app)).toEqual([200, 5, 4, 60]);
     store.isAway = true;

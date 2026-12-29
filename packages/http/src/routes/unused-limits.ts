@@ -13,7 +13,7 @@ export function findUnusedLimits(adapter: Adapter): UnusedLimits {
   return found;
 }
 
-/** Finds the limits that protect nothing: no route has them, and the app doesn't ask them by itself. */
+/** Finds the limits that limit nothing: no route has them, and the app doesn't ask them by itself. */
 class UnusedLimits {
   readonly #adapter: Adapter;
   readonly #named = new Set<string>();
@@ -52,7 +52,7 @@ class UnusedLimits {
           code: NoticeCode.NOT_USED,
           limit,
           message:
-            "it protects nothing: ten minutes after the start no route has it, and nobody has asked it. Add it to a route, or remove it",
+            "it limits nothing: ten minutes after the start no route has it, and nobody has asked it. Add it to a route, or remove it",
         });
   }
 }

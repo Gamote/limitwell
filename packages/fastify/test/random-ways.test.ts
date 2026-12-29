@@ -13,7 +13,7 @@ import {
   skip,
 } from "limitwell";
 import { expect, it } from "vitest";
-import { beforeHandler, fastifyLimits, HeaderStyle } from "../src/index.ts";
+import { beforeHandler, fastifyLimiter, HeaderStyle } from "../src/index.ts";
 import { waitAtMost } from "./connections.ts";
 import { DAY, moveTimeByHand, pass, passToNext, SECOND, settle, until } from "./moved-time.ts";
 import { play } from "./random-app.ts";
@@ -193,7 +193,7 @@ async function tellAll(plan: WaysPlan, connection: Connection, isAlwaysHeld: boo
     observe: plan.isObserved ? [observer] : [],
     override: () => (isOverridden() ? override?.says : undefined),
   });
-  const protect = fastifyLimits(limits, { headers: plan.headers });
+  const limiter = fastifyLimiter(limits, { headers: plan.headers });
   // A size of 1 is used up by now.
   const callers = [me, "ada", { id: 7, plan: "pro" }];
   const costs = [first, also, later].some((one) => one?.kind.startsWith("a cost"));
@@ -223,7 +223,7 @@ async function tellAll(plan: WaysPlan, connection: Connection, isAlwaysHeld: boo
     if (plan.asksAt.includes(place)) ask(place, request);
   };
   const ask = (place: string, request: FastifyRequest, isWorkOver = false) => {
-    const held = protect.held(request);
+    const held = limiter.held(request);
     const signal = held?.signal as AbortSignal | undefined;
     const isAborted = isWorkOver ? "nothing is left to stop" : signal?.aborted;
     tell(`held in ${place}`, { limits: held?.limits, isAborted });
@@ -244,7 +244,7 @@ async function tellAll(plan: WaysPlan, connection: Connection, isAlwaysHeld: boo
     plan.app,
     connection,
     async (app: FastifyInstance) => {
-      await app.register(protect, who as never);
+      await app.register(limiter, who as never);
       for (const place of ["onRequest", "preHandler", "onSend", "onResponse"] as const)
         app.addHook(place as "onRequest", (request, { raw }, ...rest) => {
           if (place === "onSend") isWhole = typeof rest[0] !== "object" || Buffer.isBuffer(rest[0]);
@@ -262,7 +262,7 @@ async function tellAll(plan: WaysPlan, connection: Connection, isAlwaysHeld: boo
           setTimeout(() => ask("a timer", request, isWorkOver()), asksAfterMs);
         isAskedLater = true;
       },
-      mark: protect.route({}, {
+      mark: limiter.route({}, {
         runWhenCallerLeft: plan.runWhenCallerLeft,
         ...(costs && { cost: COSTS[plan.cost] }),
       } as never),

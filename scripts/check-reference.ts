@@ -74,28 +74,28 @@ const documented: Readonly<Record<string, Documented>> = {
   "A notice": { fields: "Notice" },
   "A decision": { fields: "Decision" },
   "What each limit did": { fields: "LimitDecision" },
-  "fastifyLimits()": {
+  "fastifyLimiter()": {
     options: {
-      type: "FastifyOptions<{ a: FailureLimit }>",
-      call: "fastifyLimits(limits, options)",
-      settings: 'checkOptions(adapterOf(limits), options, "fastifyLimits", { failed: () => "" })',
+      type: "FastifyLimiterOptions<{ a: FailureLimit }>",
+      call: "fastifyLimiter(limits, options)",
+      settings: 'checkOptions(adapterOf(limits), options, "fastifyLimiter", { failed: () => "" })',
     },
   },
-  "protect.route()": {
+  "limiter.route()": {
     options: {
-      type: 'NonNullable<Parameters<Protect<{ a: RateLimit<string, "tokens"> }>["route"]>[1]>',
+      type: 'NonNullable<Parameters<FastifyLimiter<{ a: RateLimit<string, "tokens"> }>["route"]>[1]>',
     },
   },
-  "expressLimits()": {
+  "expressLimiter()": {
     options: {
-      type: "ExpressOptions<{ a: FailureLimit }>",
-      call: "fromExpress.expressLimits(limits, options)",
-      settings: 'checkOptions(adapterOf(limits), options, "expressLimits", { failed: () => "" })',
+      type: "ExpressLimiterOptions<{ a: FailureLimit }>",
+      call: "fromExpress.expressLimiter(limits, options)",
+      settings: 'checkOptions(adapterOf(limits), options, "expressLimiter", { failed: () => "" })',
     },
   },
-  "protect()": {
+  "limiter()": {
     options: {
-      type: 'NonNullable<Parameters<ExpressProtect<{ a: RateLimit<string, "tokens"> }>>[1]>',
+      type: 'NonNullable<Parameters<ExpressLimiter<{ a: RateLimit<string, "tokens"> }>>[1]>',
     },
   },
   "prometheus()": {
@@ -246,7 +246,7 @@ export interface ReferencePackage {
   readonly declarations: Declarations;
 }
 
-/** The packages of the reference. `limits` is what the core returns, and `protect` what each package for a framework does. */
+/** The packages of the reference. `limits` is what the core returns, and `limiter` what each package for a framework does. */
 export interface ReferencePackages {
   readonly core: ReferencePackage;
   readonly express: ReferencePackage;
@@ -372,8 +372,8 @@ function findDeclaration(
   const places: [Declarations, string | undefined][] =
     owner === "limits"
       ? [[core.declarations, "Limits"]]
-      : owner === "protect"
-        ? [[framework.declarations, "Protect"]]
+      : owner === "limiter"
+        ? [[framework.declarations, framework === express ? "ExpressLimiter" : "FastifyLimiter"]]
         : [core, express, fastify, prometheus, redis].map(({ declarations }) => [
             declarations,
             undefined,
@@ -445,8 +445,8 @@ const wordsIn = (section: Section, constant: string) => [
 ];
 
 function writeTypes(checks: readonly string[]): string {
-  return `import type { ExpressOptions, Protect as ExpressProtect } from "@limitwell/express";
-import type { FastifyOptions, HeaderStyle, Protect } from "@limitwell/fastify";
+  return `import type { ExpressLimiter, ExpressLimiterOptions } from "@limitwell/express";
+import type { FastifyLimiter, FastifyLimiterOptions, HeaderStyle } from "@limitwell/fastify";
 import type {
   AddressKeyOptions, Allowed, Block, Burst, Decision, Done, Duration, FailureLimit, FailureOptions, HeldOpen,
   LimitDecision, LimitOptions, LimitState, LimitsOptions, MemoryOptions, Notice, NoticeCode, Observer, Outcome,
@@ -486,7 +486,7 @@ import { readSettings as readAll } from "${core.folder}/parts/limits/limit.js";
 import { checkOptions } from "${fastify.folder}/parts/http/requests/options.js";
 
 const { addressKey, concurrency, defineLimits, Every, failures, memory, OverLimit, quota, rate, StoreDown } = fromCore;
-const { fastifyLimits } = fromFastify;
+const { fastifyLimiter } = fromFastify;
 const exported = { ...fromCore, ...fromExpress, ...fromFastify, ...fromPrometheus, ...fromRedis };
 const limits = defineLimits({ a: fromCore.rate(1, ${minute}) });
 // Which settings were left out doesn't matter here.
@@ -537,7 +537,7 @@ function metrics(written) {
 function everything(titles, named) {
   const isFunction = (value) => typeof value === "function" && !/^class\\b/.test(String(value));
   const members = (owner, object) => Object.keys(object).filter((name) => isFunction(object[name])).map((name) => owner + "." + name);
-  const functions = [...Object.keys(exported).filter((name) => isFunction(exported[name])), ...members("limits", limits), ...members("protect", fastifyLimits(limits)), "protect", ...members("protect", fromExpress.expressLimits(limits))];
+  const functions = [...Object.keys(exported).filter((name) => isFunction(exported[name])), ...members("limits", limits), ...members("limiter", fastifyLimiter(limits)), "limiter", ...members("limiter", fromExpress.expressLimiter(limits))];
   for (const name of functions)
     if (!titles.includes(name + "()") && !titles.includes(name)) wrong.push("The reference has no entry for " + name + "()");
   for (const name of [...Object.keys(exported), ...functions])

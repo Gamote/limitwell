@@ -6,7 +6,7 @@ import websocket from "@fastify/websocket";
 import type { FastifyInstance } from "fastify";
 import { concurrency, failures, rate } from "limitwell";
 import { describe, expect, it } from "vitest";
-import { fastifyLimits } from "../src/index.ts";
+import { fastifyLimiter } from "../src/index.ts";
 import { moveTimeByHand, pass, SECOND, settle, until } from "./moved-time.ts";
 import {
   byAddress,
@@ -75,16 +75,16 @@ describeEachConnection("work that takes long, over $protocol with $version", (co
       { perCaller: rate(5, { minutes: 1 }) },
       { longestWork: { seconds: 30 } },
     );
-    const protect = fastifyLimits(limits);
+    const limiter = fastifyLimiter(limits);
     const app = new TestApp(connection);
-    await app.app.register(protect, { perCaller: byAddress });
+    await app.app.register(limiter, { perCaller: byAddress });
     app.app.addContentTypeParser("application/octet-stream", (_request, body, done) => {
       done(null, body);
     });
     let arrived = 0;
     let signal: AbortSignal | undefined;
     app.app.post("/uploads", async (request) => {
-      signal = protect.held(request)?.signal as AbortSignal;
+      signal = limiter.held(request)?.signal as AbortSignal;
       for await (const piece of request.body as Readable) arrived += piece.length;
       return "stored";
     });
@@ -108,18 +108,18 @@ describeEachConnection("work that takes long, over $protocol with $version", (co
     "beside $beside keeps its place while an upload arrives, and loses it when nothing arrives any more: its signal tells, and a notice",
     async ({ hasRate, hasOther }) => {
       const { limits, notices, left } = limitOpen(1);
-      const protect = fastifyLimits(limits);
+      const limiter = fastifyLimiter(limits);
       const second = watchLimits({ more: concurrency(1) }, { longestWork: { seconds: 30 } });
       const app = new TestApp(connection);
-      if (hasOther) await app.app.register(fastifyLimits(second.limits), { more: byAddress });
-      await app.app.register(protect, hasRate ? { perCaller: byAddress } : {});
+      if (hasOther) await app.app.register(fastifyLimiter(second.limits), { more: byAddress });
+      await app.app.register(limiter, hasRate ? { perCaller: byAddress } : {});
       app.app.addContentTypeParser("application/octet-stream", (_request, body, done) => {
         done(null, body);
       });
       let arrived = 0;
       let signal: AbortSignal | undefined;
-      app.app.post("/uploads", protect.route({ open: byAddress }), async (request) => {
-        signal = protect.held(request)?.signal as AbortSignal;
+      app.app.post("/uploads", limiter.route({ open: byAddress }), async (request) => {
+        signal = limiter.held(request)?.signal as AbortSignal;
         for await (const piece of request.body as Readable) arrived += piece.length;
         return "stored";
       });
@@ -148,7 +148,7 @@ describeEachConnection("work that takes long, over $protocol with $version", (co
   it("loses its place when the app writes on although nobody takes the bytes", async () => {
     const { limits, codes, left } = limitOpen(1);
     const app = new TestApp(connection);
-    await app.app.register(fastifyLimits(limits), { open: byAddress });
+    await app.app.register(fastifyLimiter(limits), { open: byAddress });
     const piece = Buffer.alloc(1_000_000);
     app.app.get("/", (_request, reply) => {
       reply.hijack();
@@ -169,13 +169,13 @@ describeEachFastify("a sign-in whose body took its time, with $version", (versio
       { signIns: failures(5, { minutes: 15 }), open: concurrency(5) },
       { longestWork: { seconds: 30 } },
     );
-    const protect = fastifyLimits(limits, { failed: () => false });
+    const limiter = fastifyLimiter(limits, { failed: () => false });
     const app = new TestApp({ ...version, protocol: Protocol.HTTP_1 });
-    await app.app.register(protect, { signIns: byAddress, open: byAddress });
+    await app.app.register(limiter, { signIns: byAddress, open: byAddress });
     const work = new Work();
     let signal: AbortSignal | undefined;
     app.app.post("/", (request) => {
-      signal = protect.held(request)?.signal as AbortSignal;
+      signal = limiter.held(request)?.signal as AbortSignal;
       return work.run();
     });
     await app.listen();
@@ -192,14 +192,14 @@ describeEachFastify("a sign-in whose body took its time, with $version", (versio
 });
 
 describeEachFastify("a long answer, with $version", (version) => {
-  it.each(["its handler", "a hook above the plugin"])(
+  it.each(["its handler", "a hook above the limiter"])(
     "keeps its place as long as somebody reads it, also when %s has sent the body on to another server",
     async (place) => {
       const { limits, codes, left } = limitOpen(1);
       const app = new TestApp({ ...version, protocol: Protocol.HTTP_1 });
       const isAbove = place !== "its handler";
       if (isAbove) app.app.addHook("onRequest", async (request) => sendBodyOn(request));
-      await app.app.register(fastifyLimits(limits), { open: () => me });
+      await app.app.register(fastifyLimiter(limits), { open: () => me });
       app.app.get("/", async (request) => {
         if (!isAbove) sendBodyOn(request);
         return Readable.from(endless());
@@ -222,7 +222,7 @@ describeEachFastify("two streams for one caller, with $version", (version) => {
   async function streamTwo(protocol: Protocol) {
     const watched = limitOpen(2);
     const app = new TestApp({ ...version, protocol });
-    await app.app.register(fastifyLimits(watched.limits), { open: byAddress });
+    await app.app.register(fastifyLimiter(watched.limits), { open: byAddress });
     app.app.get("/", async () => Readable.from(endless()));
     await app.listen();
     const [slow, silent] = [await app.send("/"), await app.send("/")];
@@ -270,14 +270,14 @@ describeEachFastify("a query that a handler gives back, with $version", ({ fasti
     {
       behind: "a rate",
       add: (app) =>
-        app.register(fastifyLimits(watchLimits({ one: rate(5, minute) }).limits), {
+        app.register(fastifyLimiter(watchLimits({ one: rate(5, minute) }).limits), {
           one: byAddress,
         }),
     },
     {
       behind: "a limit on open work",
       add: (app) =>
-        app.register(fastifyLimits(watchLimits({ one: concurrency(5) }).limits), {
+        app.register(fastifyLimiter(watchLimits({ one: concurrency(5) }).limits), {
           one: byAddress,
         }),
     },
@@ -285,7 +285,7 @@ describeEachFastify("a query that a handler gives back, with $version", ({ fasti
       behind: "a limit on failed attempts",
       add: (app) => {
         const { limits } = watchLimits({ one: failures(5, minute) });
-        return app.register(fastifyLimits(limits, { failed: () => false }), { one: byAddress });
+        return app.register(fastifyLimiter(limits, { failed: () => false }), { one: byAddress });
       },
     },
   ])("is sent once behind $behind, and behind two of them", async ({ add }) => {
@@ -304,7 +304,7 @@ describeEachFastify("an answer that fails while the app waits for it, with $vers
     const logger = { level: "warn", stream: { write: (line: string) => void lines.push(line) } };
     const app = new TestApp({ ...version, protocol: Protocol.HTTP_1 }, { logger });
     const { limits, left } = limitOpen(1);
-    await app.app.register(fastifyLimits(limits), { open: byAddress });
+    await app.app.register(fastifyLimiter(limits), { open: byAddress });
     app.app.get("/", (_request, reply) => {
       (reply.then as (goOn: () => void) => void)(() => undefined);
       reply.hijack();
@@ -323,11 +323,11 @@ describeEachFastify("an answer that fails while the app waits for it, with $vers
 describeEachFastify("a handler that hangs, with $version", (version) => {
   it("loses its place although other requests move bytes on the same connection of HTTP/2", async () => {
     const { limits, codes, left } = limitOpen(1);
-    const protect = fastifyLimits(limits);
+    const limiter = fastifyLimiter(limits);
     const app = new TestApp({ ...version, protocol: Protocol.HTTP_2 });
-    await app.app.register(protect);
+    await app.app.register(limiter);
     const work = new Work();
-    app.app.get("/hangs", protect.route({ open: byAddress }), work.run);
+    app.app.get("/hangs", limiter.route({ open: byAddress }), work.run);
     app.app.get("/other", async () => "x");
     await app.listen();
     await app.send("/hangs");
@@ -345,11 +345,11 @@ describeEachFastify("a handler that hangs, with $version", (version) => {
 describeEachFastify("work behind an answer, with $version", (version) => {
   it("loses its place although later requests move bytes on the same connection", async () => {
     const { limits, codes, left } = limitOpen(1);
-    const protect = fastifyLimits(limits);
+    const limiter = fastifyLimiter(limits);
     const app = new TestApp({ ...version, protocol: Protocol.HTTP_1 });
-    await app.app.register(protect);
+    await app.app.register(limiter);
     const work = new Work();
-    app.app.get("/works-on", protect.route({ open: byAddress }), async (_request, reply) => {
+    app.app.get("/works-on", limiter.route({ open: byAddress }), async (_request, reply) => {
       reply.send("x");
       await work.run();
     });
@@ -401,15 +401,15 @@ describeEachFastify("a WebSocket, with $version", (version) => {
 
   it("that was opened is no failed attempt, whatever its status is taken for", async () => {
     const { limits, codes } = watchLimits({ signIns: failures(2, { minutes: 1 }) });
-    const protect = fastifyLimits(limits, { failed: () => false });
+    const limiter = fastifyLimiter(limits, { failed: () => false });
     const app = new TestApp({ ...version, protocol: Protocol.HTTP_1 });
     await app.app.register(websocket);
-    await app.app.register(protect);
+    await app.app.register(limiter);
     let closed = 0;
     await app.app.register(async (scope) => {
       scope.get(
         "/chat",
-        { websocket: true, ...protect.route({ signIns: byAddress }) },
+        { websocket: true, ...limiter.route({ signIns: byAddress }) },
         (socket) => {
           socket.on("close", () => {
             closed += 1;
@@ -432,13 +432,13 @@ describeEachFastify("a WebSocket, with $version", (version) => {
   describe.each(["before", "after"])("with the limits registered %s its package", (when) => {
     it("holds its place until it closes, one too many is refused before it opens and leaves no connection, and a silent one is let go", async () => {
       const { limits, codes, left } = limitOpen(2);
-      const protect = fastifyLimits(limits);
+      const limiter = fastifyLimiter(limits);
       const app = new TestApp({ ...version, protocol: Protocol.HTTP_1 });
-      if (when === "before") await app.app.register(protect, { perCaller: byAddress });
+      if (when === "before") await app.app.register(limiter, { perCaller: byAddress });
       await app.app.register(websocket);
-      if (when === "after") await app.app.register(protect, { perCaller: byAddress });
+      if (when === "after") await app.app.register(limiter, { perCaller: byAddress });
       await app.app.register(async (scope) => {
-        scope.get("/chat", { websocket: true, ...protect.route({ open: byAddress }) }, (socket) => {
+        scope.get("/chat", { websocket: true, ...limiter.route({ open: byAddress }) }, (socket) => {
           socket.on("message", (said: Buffer) => socket.send(`echo ${said}`));
         });
       });

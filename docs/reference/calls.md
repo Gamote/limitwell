@@ -244,7 +244,7 @@ perUser   100 requests a minute for each caller, never more in any minute
           Over it: refused (default)
 ```
 
-With the [Fastify plugin](fastify.md), it also lists your routes with their limits, once your app is ready. The last line, such as `everything else   perUser`, is for those that it can't name, like a route above the plugin.
+With the [Fastify package](fastify.md), it also lists your routes with their limits, once your app is ready. The last line, such as `everything else   perUser`, is for those that it can't name, like a route above the limiter.
 
 Returns a `string`. The wording can change, so read it yourself and don't let a program read it.
 

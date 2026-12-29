@@ -1,5 +1,5 @@
 export { HeaderStyle } from "@limitwell/http";
 export { beforeHandler } from "./callers/before-handler.js";
-export { fastifyLimits } from "./fastify-limits.js";
-export type { FastifyOptions } from "./options.js";
-export type { Protect, Route, WhoPerRequest } from "./protect.js";
+export { fastifyLimiter } from "./fastify-limiter.js";
+export type { FastifyLimiter, Route, WhoPerRequest } from "./limiter.js";
+export type { FastifyLimiterOptions } from "./options.js";

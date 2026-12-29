@@ -19,7 +19,7 @@ interface Additions {
 export async function play(
   plan: Plan,
   connection: Connection,
-  protect?: (app: FastifyInstance) => unknown,
+  addLimiter?: (app: FastifyInstance) => unknown,
   { inHandler, mark = {}, whenSaid }: Additions = {},
 ) {
   const events: string[] = [];
@@ -47,7 +47,7 @@ export async function play(
   };
   const { above, below, ofRoute } = plan;
   if (above) app.app.addHook(above.at as "onRequest", makeHook(above, sayFrom("above")));
-  await protect?.(app.app);
+  await addLimiter?.(app.app);
   if (below) app.app.addHook(below.at as "onRequest", makeHook(below, sayFrom("below")));
   let taken = 0;
   app.app.addHook(plan.takesAt as "onRequest", async () => {

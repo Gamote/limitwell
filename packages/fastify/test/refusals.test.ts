@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { concurrency, failures, type Refused, StoreDown } from "limitwell";
 import { describe, expect, it } from "vitest";
-import { beforeHandler, type FastifyOptions, fastifyLimits } from "../src/index.ts";
+import { beforeHandler, type FastifyLimiterOptions, fastifyLimiter } from "../src/index.ts";
 import { moveTimeByHand, settle, until } from "./moved-time.ts";
 import { SlowStore } from "./slow-store.ts";
 import { byAddress, describeEachWay, me, Protocol, TestApp, watchLimits } from "./test-app.ts";
@@ -22,7 +22,7 @@ describeEachWay("a refusal, on $way with $version", (version) => {
 
   /** An app that has used up its one request a minute. */
   async function useUp(
-    options: Omit<FastifyOptions<{ perCaller: ReturnType<typeof rate<1>> }>, "failed">,
+    options: Omit<FastifyLimiterOptions<{ perCaller: ReturnType<typeof rate<1>> }>, "failed">,
   ) {
     const { limits, notices } = watchLimits({ perCaller: rate(1, minute) });
     const lines: string[] = [];
@@ -37,7 +37,7 @@ describeEachWay("a refusal, on $way with $version", (version) => {
       calls.errors += 1;
       reply.code(500).send(error.message);
     });
-    await app.register(fastifyLimits(limits, options), { perCaller: byAddress });
+    await app.register(fastifyLimiter(limits, options), { perCaller: byAddress });
     app.get("/", async () => {
       calls.handler += 1;
       return "x";
@@ -66,7 +66,7 @@ describeEachWay("a refusal, on $way with $version", (version) => {
   it("says what kind of limit it was, such as one on what runs at the same moment", async () => {
     const { limits } = watchLimits({ open: concurrency(1) });
     const app = fastify();
-    await app.register(fastifyLimits(limits), { open: byAddress });
+    await app.register(fastifyLimiter(limits), { open: byAddress });
     const work = new Work();
     app.get("/", work.run);
     const first = app.inject("/").then(({ statusCode }) => statusCode);
@@ -102,7 +102,7 @@ describeEachWay("a refusal, on $way with $version", (version) => {
       const { limits } = watchLimits({ perCaller: rate(1, minute) });
       const app = fastify();
       app.addHook("preSerialization", async (_request, _reply, payload) => ({ data: payload }));
-      await app.register(fastifyLimits(limits, options), { perCaller: byAddress });
+      await app.register(fastifyLimiter(limits, options), { perCaller: byAddress });
       const response = {
         "4xx": {
           type: "object",
@@ -189,11 +189,11 @@ describeEachWay("a refusal, on $way with $version", (version) => {
     store?: SlowStore,
   ) {
     const { limits } = watchLimits(all, store === undefined ? {} : { store });
-    const protect = fastifyLimits(limits);
+    const limiter = fastifyLimiter(limits);
     const app = fastify();
     const calls = { handler: 0 };
-    await app.register(protect);
-    app.get("/", protect.route({ tokens: byAddress }, { cost }), async () => {
+    await app.register(limiter);
+    app.get("/", limiter.route({ tokens: byAddress }, { cost }), async () => {
       calls.handler += 1;
       return "x";
     });
@@ -270,8 +270,8 @@ describeEachWay("a refusal, on $way with $version", (version) => {
       const { limits } = watchLimits({ perCaller: rate(1, minute) });
       const app = fastify();
       app.setErrorHandler((_error, _request, reply) => void reply.callNotFound());
-      const protect = fastifyLimits(limits, { refuse: () => undefined });
-      await app.register(protect, { perCaller: beforeHandler(byAddress) });
+      const limiter = fastifyLimiter(limits, { refuse: () => undefined });
+      await app.register(limiter, { perCaller: beforeHandler(byAddress) });
       app.post("/", async () => "x");
       const ask = (payload: string) =>
         app.inject({
@@ -322,7 +322,7 @@ describeEachWay("a refusal, on $way with $version", (version) => {
     const work = new Work();
     const app = new TestApp({ ...version, protocol: Protocol.HTTP_1 });
     const refuse: Refuse = (refused) => void told.push(refused);
-    await app.app.register(fastifyLimits(limits, { refuse }), { open: byAddress });
+    await app.app.register(fastifyLimiter(limits, { refuse }), { open: byAddress });
     app.app.get("/", work.run);
     await app.listen();
     const first = await app.send("/");
@@ -342,13 +342,13 @@ describeEachWay("a refusal, on $way with $version", (version) => {
       late: rate(1, minute),
     });
     const app = fastify();
-    const protect = fastifyLimits(limits, {
+    const limiter = fastifyLimiter(limits, {
       failed: (_request, reply) => reply.statusCode >= 400,
       refuse: () => {
         throw new Error("no template");
       },
     });
-    await app.register(protect, {
+    await app.register(limiter, {
       signIns: byAddress,
       open: byAddress,
       late: beforeHandler(byAddress),

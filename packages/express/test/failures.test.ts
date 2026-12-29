@@ -2,7 +2,7 @@ import { once } from "node:events";
 import type { ErrorRequestHandler, Request, RequestHandler, Response } from "express";
 import { failures, rate } from "limitwell";
 import { afterEach, expect, it, vi } from "vitest";
-import { expressLimits } from "../src/index.ts";
+import { expressLimiter } from "../src/index.ts";
 import {
   byAddress,
   describeEachExpress,
@@ -29,13 +29,13 @@ describeEachExpress("failed attempts with $version", ({ express }) => {
   function limitLogins(size = 2) {
     const watched = watchLimits({ logins: failures(size, minute) });
     const left = async () => (await watched.limits.inspect({ logins: me })).logins?.left;
-    return { ...watched, left, protect: expressLimits(watched.limits, { failed }) };
+    return { ...watched, left, limiter: expressLimiter(watched.limits, { failed }) };
   }
 
   it("count, and good ones don't", async () => {
-    const { protect, notices } = limitLogins();
+    const { limiter, notices } = limitLogins();
     const app = express();
-    app.post("/login", express.json(), protect({ logins: byAddress }), (req, res) => {
+    app.post("/login", express.json(), limiter({ logins: byAddress }), (req, res) => {
       if (req.body.password === "right") res.send("welcome");
       else res.status(401).send("wrong");
     });
@@ -48,10 +48,10 @@ describeEachExpress("failed attempts with $version", ({ express }) => {
   });
 
   it("count when they come at the same time too", async () => {
-    const { protect } = limitLogins();
+    const { limiter } = limitLogins();
     const work = new Work();
     const app = express();
-    app.post("/login", protect({ logins: byAddress }), (_req, res) => {
+    app.post("/login", limiter({ logins: byAddress }), (_req, res) => {
       void work.run().then(() => res.status(401).end());
     });
     const listening = await Listening.start(app);
@@ -91,13 +91,13 @@ describeEachExpress("failed attempts with $version", ({ express }) => {
     "count for a caller who leaves before it is known, with $after",
     async ({ answer, onError }) => {
       stopTime();
-      const { protect, left, codes } = limitLogins();
+      const { limiter, left, codes } = limitLogins();
       const work = new Work();
       const app = express();
       // Express writes an error that nobody handles into the log, except in a test.
       app.set("env", "test");
-      app.post("/login", protect({ logins: byAddress }), (req, res, next) => {
-        const signal = protect.held(req)?.signal;
+      app.post("/login", limiter({ logins: byAddress }), (req, res, next) => {
+        const signal = limiter.held(req)?.signal;
         void work.run().then(() => answer(res, next, signal?.reason));
       });
       if (onError !== undefined) app.use(onError);
@@ -118,11 +118,11 @@ describeEachExpress("failed attempts with $version", ({ express }) => {
   );
 
   it("count for a caller who leaves also where the limit stands in front of all routes and at the sign-in", async () => {
-    const { protect, left } = limitLogins();
+    const { limiter, left } = limitLogins();
     const work = new Work();
     const app = express();
-    app.use(protect({ logins: byAddress }));
-    app.post("/login", protect({ logins: byAddress }), (_req, _res, next) => {
+    app.use(limiter({ logins: byAddress }));
+    app.post("/login", limiter({ logins: byAddress }), (_req, _res, next) => {
       void work.run().then(() => next(new Error("The caller left")));
     });
     app.use((_error: Error, _req: Request, res: Response, _next: unknown) => {
@@ -147,11 +147,11 @@ describeEachExpress("failed attempts with $version", ({ express }) => {
   ])(
     "don't count for a caller who leaves, when the answer was a good one, $how",
     async ({ answer }) => {
-      const { protect, left } = limitLogins();
+      const { limiter, left } = limitLogins();
       const work = new Work();
       let answered = 0;
       const app = express();
-      app.post("/login", protect({ logins: byAddress }), (_req, res, next) => {
+      app.post("/login", limiter({ logins: byAddress }), (_req, res, next) => {
         void work.run().then(() => {
           answer(res, next, undefined);
           answered += 1;
@@ -172,9 +172,9 @@ describeEachExpress("failed attempts with $version", ({ express }) => {
   );
 
   it("don't count when a caller leaves in the middle of an answer that was seen, whatever its status", async () => {
-    const { protect, left } = limitLogins();
+    const { limiter, left } = limitLogins();
     const app = express();
-    app.post("/login", protect({ logins: byAddress }), (_req, res) => {
+    app.post("/login", limiter({ logins: byAddress }), (_req, res) => {
       res.status(400).write("Send an email");
       res.once("close", () => res.end());
     });
@@ -198,10 +198,10 @@ describeEachExpress("failed attempts with $version", ({ express }) => {
     "in front of all routes count by their status alone, not for a page that nobody waited for, with $what",
     async ({ route }) => {
       stopTime();
-      const { protect, left } = limitLogins();
+      const { limiter, left } = limitLogins();
       const work = new Work();
       const app = express();
-      app.use(protect({ logins: byAddress }));
+      app.use(limiter({ logins: byAddress }));
       app.get("/search", route(work));
       app.post("/login", (_req, res) => res.status(401).end());
       app.use((_error: Error, _req: Request, res: Response, _next: unknown) => {
@@ -224,13 +224,13 @@ describeEachExpress("failed attempts with $version", ({ express }) => {
 
   it("don't count for what another limit has refused, or a body that can't be read", async () => {
     const { limits } = watchLimits({ logins: failures(2, minute), all: rate(2, minute) });
-    const protect = expressLimits(limits, { failed: (_req, res) => res.statusCode >= 401 });
+    const limiter = expressLimiter(limits, { failed: (_req, res) => res.statusCode >= 401 });
     const app = express();
     app.post(
       "/login",
-      protect({ logins: byAddress }),
+      limiter({ logins: byAddress }),
       express.json(),
-      protect({ all: byAddress }),
+      limiter({ all: byAddress }),
       (_req, res) => res.send("welcome"),
     );
     const listening = await Listening.start(app);
@@ -246,9 +246,9 @@ describeEachExpress("failed attempts with $version", ({ express }) => {
 
   it("say so when `failed` finds none in what a sign-in refuses", async () => {
     const { limits, notices } = watchLimits({ logins: failures(50, minute) });
-    const protect = expressLimits(limits, { failed: (_req, res) => res.statusCode === 403 });
+    const limiter = expressLimiter(limits, { failed: (_req, res) => res.statusCode === 403 });
     const app = express();
-    app.post("/login", protect({ logins: byAddress }), (_req, res) => res.status(401).end());
+    app.post("/login", limiter({ logins: byAddress }), (_req, res) => res.status(401).end());
     const listening = await Listening.start(app);
     await listening.askTimes(30, "/login", { method: "POST" });
     expect(notices).toMatchObject([

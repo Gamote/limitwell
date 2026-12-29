@@ -10,13 +10,13 @@ export interface Scope {
   /** Do the headers name each of these limits? */
   readonly showsEveryLimit: boolean;
   readonly callers: Callers;
-  /** For requests to a route from before the plugin, and to addresses that lead nowhere. */
+  /** For requests to a route from before the limiter, and to addresses that lead nowhere. */
   readonly otherRoutes: RouteLimits;
   /** What holds around it. */
   readonly outer: Scope | undefined;
-  /** The outermost scope in which the plugin stood when it was registered here. */
+  /** The outermost scope in which the limiter stood when it was registered here. */
   readonly outermost: FastifyInstance;
-  /** Of those that the plugin met here, or in a scope inside. Known once the app is ready. */
+  /** Of those that the limiter met here, or in a scope inside. Known once the app is ready. */
   firstRoute: string | undefined;
 }
 
@@ -36,7 +36,7 @@ export function findScope(app: FastifyInstance, adapter: Adapter): Scope | undef
   return undefined;
 }
 
-/** One for each plugin that holds for this part of the app, the outermost first. */
+/** One for each limiter that holds for this part of the app, the outermost first. */
 export function listAdapters(app: FastifyInstance): readonly Adapter[] {
   const all: Adapter[] = [];
   for (let around = app as WithScopes; around !== null; around = Object.getPrototypeOf(around))

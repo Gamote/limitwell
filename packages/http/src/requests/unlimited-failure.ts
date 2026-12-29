@@ -4,7 +4,7 @@ import type { RefusedAttempts } from "../routes/refused-attempts.js";
 import { isAttempt, type RouteLimit } from "../routes/route-limits.js";
 import type { Limiter } from "./limiter.js";
 
-/** An attempt has failed, and these limits were never asked about it. If one of them counts failures, it can't protect here. */
+/** An attempt has failed, and these limits were never asked about it. If one of them counts failures, it can't count this one. */
 export function reportUnlimitedFailure(
   { adapter, framework }: Limiter,
   request: object,

@@ -2,24 +2,24 @@
 
 Everything in [`@limitwell/express`](https://www.npmjs.com/package/@limitwell/express), by name. [The page about Express](../frameworks/express.md) shows how to use it.
 
-## `expressLimits()`
+## `expressLimiter()`
 
 ```js
-expressLimits(limits, options?);
+expressLimiter(limits, options?);
 ```
 
-Connects your limits to an Express app.
+Makes a limiter out of your limits. The limiter makes the middleware that stands in front of your routes.
 
 ```ts
-import { expressLimits } from "@limitwell/express";
+import { expressLimiter } from "@limitwell/express";
 import express from "express";
 import { addressKey, defineLimits, rate } from "limitwell";
 
 const limits = defineLimits({ perVisitor: rate(100, { minutes: 1 }) });
-const protect = expressLimits(limits, { headers: true });
+const limiter = expressLimiter(limits, { headers: true });
 
 const app = express();
-app.use(protect({ perVisitor: (req) => addressKey(req.ip) }));
+app.use(limiter({ perVisitor: (req) => addressKey(req.ip) }));
 ```
 
 | Argument  | Type   | What it is                                                |
@@ -34,7 +34,7 @@ app.use(protect({ perVisitor: (req) => addressKey(req.ip) }));
 | [`headers`](#headers) | `boolean`, `HeaderStyle` or `HeaderStyle[]` | `false`                        | Tells callers with every answer how much they have left      |
 | `problemDetails`      | `boolean`                                   | `false`                        | Writes a refusal in the standard format for errors, RFC 9457 |
 
-Returns [`protect()`](#protect), which makes a middleware out of the limits that you name.
+Returns the limiter, a function. [`limiter()`](#limiter) takes the limits for some of your routes, or for all.
 
 A refused caller gets a [status that fits the reason](calls.md#reasons), a sentence, and a `Retry-After` header if the time is known:
 
@@ -55,15 +55,15 @@ A refused caller gets a [status that fits the reason](calls.md#reasons), a sente
 Your function looks at the answer that went out, and says whether the attempt failed:
 
 ```ts
-import { expressLimits } from "@limitwell/express";
+import { expressLimiter } from "@limitwell/express";
 import express from "express";
 import { addressKey, defineLimits, failures } from "limitwell";
 
 const limits = defineLimits({ codes: failures(5, { minutes: 15 }) });
-const protect = expressLimits(limits, { failed: (req, res) => res.statusCode === 401 });
+const limiter = expressLimiter(limits, { failed: (req, res) => res.statusCode === 401 });
 
 const app = express();
-app.post("/code", express.json(), protect({ codes: (req) => addressKey(req.ip) }), (req, res) => {
+app.post("/code", express.json(), limiter({ codes: (req) => addressKey(req.ip) }), (req, res) => {
   const { code }: { code?: unknown } = req.body ?? {};
   if (code === "123456") res.send("welcome");
   else res.status(401).send("Wrong code");
@@ -79,13 +79,13 @@ One function serves all your limits. If your routes show a failure in different 
 Your function gets the refusal, with [the fields of a refused `take()`](calls.md#limitstake). Set `Retry-After` yourself. Only the [`headers`](#headers) that you switched on are added to what you send:
 
 <!-- ts
-import { expressLimits } from "@limitwell/express";
+import { expressLimiter } from "@limitwell/express";
 import { defineLimits, rate, Reason } from "limitwell";
-export { protect };
+export { limiter };
 const limits = defineLimits({ perVisitor: rate(100, { minutes: 1 }) });
 -->
 ```ts
-const protect = expressLimits(limits, {
+const limiter = expressLimiter(limits, {
   refuse(refused, req, res) {
     if (refused.reason !== Reason.OVER_LIMIT) return;
     if (refused.retryAfterSeconds) res.set("retry-after", `${refused.retryAfterSeconds}`);
@@ -102,13 +102,13 @@ When your function sends nothing, Limitwell's own answer goes out. So this one l
 
 <!-- ts
 import { defineLimits, rate } from "limitwell";
-export { protect };
+export { limiter };
 const limits = defineLimits({ perVisitor: rate(100, { minutes: 1 }) });
 -->
 ```ts
-import { expressLimits, HeaderStyle } from "@limitwell/express";
+import { expressLimiter, HeaderStyle } from "@limitwell/express";
 
-const protect = expressLimits(limits, {
+const limiter = expressLimiter(limits, {
   headers: [HeaderStyle.X_RATELIMIT, HeaderStyle.DRAFT_12],
 });
 ```
@@ -125,24 +125,24 @@ RateLimit: "perVisitor";a=99;w=60
 
 [They work as on Fastify](fastify.md#headers), which also says what they leave out, such as failed attempts.
 
-## `protect()`
+## `limiter()`
 
 ```js
-protect(who, options?);
+limiter(who, options?);
 ```
 
 Makes a middleware. In `app.use()` it limits everything below it, and at a route that route alone.
 
 ```ts
-import { expressLimits } from "@limitwell/express";
+import { expressLimiter } from "@limitwell/express";
 import express from "express";
 import { addressKey, defineLimits, rate } from "limitwell";
 
 const limits = defineLimits({ invites: rate(20, { hours: 1 }) });
-const protect = expressLimits(limits);
+const limiter = expressLimiter(limits);
 
 const app = express();
-app.post("/invite", protect({ invites: (req) => addressKey(req.ip) }), (req, res) => {
+app.post("/invite", limiter({ invites: (req) => addressKey(req.ip) }), (req, res) => {
   res.send("invited");
 });
 ```
@@ -164,7 +164,7 @@ If a request meets the same limit more than once, it counts once for the same ca
 Estimate a cost that you don't know yet, and correct it in the route:
 
 <!-- ts
-import { expressLimits } from "@limitwell/express";
+import { expressLimiter } from "@limitwell/express";
 import express from "express";
 import { addressKey, defineLimits, rate } from "limitwell";
 const app = express();
@@ -174,14 +174,14 @@ declare function askModel(question: string): Promise<{ text: string; tokens: num
 const limits = defineLimits({
   tokens: rate(20_000, { minutes: 1 }, { counts: "tokens" }),
 });
-const protect = expressLimits(limits);
+const limiter = expressLimiter(limits);
 
-const tokens = protect({ tokens: (req) => addressKey(req.ip) }, { cost: { tokens: 2_000 } });
+const tokens = limiter({ tokens: (req) => addressKey(req.ip) }, { cost: { tokens: 2_000 } });
 
 app.post("/ask", express.json(), tokens, async (req, res) => {
   const { question }: { question?: unknown } = req.body ?? {};
   const reply = await askModel(String(question));
-  protect.held(req)?.setCost({ tokens: reply.tokens });
+  limiter.held(req)?.setCost({ tokens: reply.tokens });
   res.send(reply.text);
 });
 ```
@@ -190,25 +190,25 @@ A `cost` that reads the body needs `express.json()` above it. If the caller of a
 
 Name at least one limit, or you get a [`LimitError`](notices.md#mistakes-at-the-start) when your app starts.
 
-## `protect.held()`
+## `limiter.held()`
 
 ```js
-protect.held(req);
+limiter.held(req);
 ```
 
 Gives you what a request holds, in its route.
 
 ```ts
-import { expressLimits } from "@limitwell/express";
+import { expressLimiter } from "@limitwell/express";
 import express from "express";
 import { addressKey, concurrency, defineLimits } from "limitwell";
 
 const limits = defineLimits({ exports: concurrency(2) });
-const protect = expressLimits(limits);
+const limiter = expressLimiter(limits);
 
 const app = express();
-app.get("/export", protect({ exports: (req) => addressKey(req.ip) }), (req, res) => {
-  const signal = protect.held(req)?.signal;
+app.get("/export", limiter({ exports: (req) => addressKey(req.ip) }), (req, res) => {
+  const signal = limiter.held(req)?.signal;
   res.json({ willStop: signal !== undefined });
 });
 ```

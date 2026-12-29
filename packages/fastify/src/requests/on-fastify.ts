@@ -7,12 +7,12 @@ const advice: Advice = {
   refuse: '(refused, request, reply) => reply.code(429).send("Later")',
   send: "reply.send(...)",
   bodyFirst: "write beforeHandler((request) => ...)",
-  signInFirst: "Register the plugin after the sign-in, or write beforeHandler((request) => ...)",
+  signInFirst: "Register the limiter after the sign-in, or write beforeHandler((request) => ...)",
   limitFirst:
-    "Register the plugin before the hook that checks the password. A limit that needs its user is then marked with beforeHandler",
+    "Register the limiter before the hook that checks the password. A limit that needs its user is then marked with beforeHandler",
   describeUnseenEnd: ({ isRouteUnknown, isOfStream, callerLeft }) => {
     if (isRouteUnknown)
-      return "it was added before the plugin, so its place goes when the answer is out. Register the plugin above the route";
+      return "it was added before the limiter, so its place goes when the answer is out. Register the limiter above the route";
     if (isOfStream && !callerLeft)
       return "its answer was a stream that was never sent, as when an `onSend` hook fails or replaces it, and nobody could see when the work behind it ended, so its place went 30 seconds later. Send the stream that does the work, such as `Readable.from(rows())`, and close it in such a hook: `payload.destroy()`";
     if (isOfStream) return STREAM_BROKE_OFF;

@@ -4,12 +4,12 @@ import type { Adapter } from "limitwell/adapter";
 import type { RouteMark } from "./marks.js";
 
 const NEVER_REGISTERED_MS = 60_000;
-const BESIDE_THE_PLUGIN_MS = 10_000;
+const BESIDE_THE_LIMITER_MS = 10_000;
 
 /** A function of ours, whose caller in the app is looked for. */
 export type AppCalled = (...all: never[]) => unknown;
 
-/** Finds the marks on routes that no plugin has met. Such a route isn't limited, although its code says so. */
+/** Finds the marks on routes that no limiter has met. Such a route isn't limited, although its code says so. */
 export class UnseenMarks {
   readonly #adapter: Adapter;
   /** Each with the line of code that made it. */
@@ -26,15 +26,15 @@ export class UnseenMarks {
   }
 
   /**
-   * To be called where the plugin is registered. The marks of now that are unseen when the app is ready stand on routes
-   * above the plugin, if it has any there. Later ones stand in a scope beside it, or belong to an app that starts later.
+   * To be called where the limiter is registered. The marks of now that are unseen when the app is ready stand on routes
+   * above the limiter, if it has any there. Later ones stand in a scope beside it, or belong to an app that starts later.
    */
   lookIn(app: FastifyInstance): void {
     const marks = this.#list();
     const mayBeAbove = marks.length > 0 && app.printRoutes().includes("/") ? marks : [];
     app.addHook("onReady", (done) => {
       this.#refuse(mayBeAbove);
-      if (this.#list().length > 0) this.#tellIn(BESIDE_THE_PLUGIN_MS);
+      if (this.#list().length > 0) this.#tellIn(BESIDE_THE_LIMITER_MS);
       done();
     });
   }
@@ -44,15 +44,15 @@ export class UnseenMarks {
     return [...this.#lines.keys()];
   }
 
-  /** The app must not start when one of these is still unseen: its route stands above the plugin. */
+  /** The app must not start when one of these is still unseen: its route stands above the limiter. */
   #refuse(marks: readonly RouteMark[]): void {
     const unseen = marks.find((mark) => !mark.wasSeen && this.#lines.has(mark));
     if (unseen === undefined) return;
     const line = this.#lines.get(unseen);
     this.#lines.delete(unseen);
-    const what = unseen.isNone ? "`protect.none`" : "its limits";
+    const what = unseen.isSkipped ? "`limiter.skip`" : "its limits";
     throw new LimitError(
-      `The route marked at ${line} stands above the plugin or outside of its scope, so ${what} would do nothing. Write \`await app.register(...)\` with the plugin above that route, in the same scope or outside. If the mark is for another app in this process, give that app a fastifyLimits() of its own`,
+      `The route marked at ${line} stands above the limiter or outside of its scope, so ${what} would do nothing. Write \`await app.register(limiter)\` above that route, in the same scope or outside. If the mark is for another app in this process, give that app a fastifyLimiter() of its own`,
     );
   }
 
@@ -69,7 +69,7 @@ export class UnseenMarks {
         ...(limit === undefined ? {} : { limit }),
         route: `the route marked at ${this.#lines.get(mark)}`,
         message:
-          "the mark does nothing, because the plugin didn't see this route. Write `await app.register(protect)` before the route, in the same scope or outside",
+          "the mark does nothing, because the limiter didn't see this route. Write `await app.register(limiter)` before the route, in the same scope or outside",
       });
     }
     this.#lines.clear();

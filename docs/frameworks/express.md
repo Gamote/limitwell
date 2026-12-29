@@ -6,20 +6,20 @@ pnpm add limitwell @limitwell/express express
 
 The package works with Express 5, and with Express 4 from 4.17 on.
 
-Put the limits above your routes:
+It gives you a limiter, which makes middleware. Put that above your routes:
 
 ```ts
-import { expressLimits } from "@limitwell/express";
+import { expressLimiter } from "@limitwell/express";
 import express from "express";
 import { addressKey, defineLimits, rate } from "limitwell";
 
 const limits = defineLimits({
   perVisitor: rate(100, { minutes: 1 }),
 });
-const protect = expressLimits(limits);
+const limiter = expressLimiter(limits);
 
 const app = express();
-app.use(protect({ perVisitor: (req) => addressKey(req.ip) }));
+app.use(limiter({ perVisitor: (req) => addressKey(req.ip) }));
 
 app.get("/", (req, res) => {
   res.send("hello");
@@ -28,7 +28,7 @@ app.get("/", (req, res) => {
 app.listen(3000);
 ```
 
-Each address gets 100 requests in any minute. After that, the answer has status 429, and its header `Retry-After` says when to come back.
+Each address gets 100 requests in any minute. After that, the limiter answers with status 429, and the header `Retry-After` says when to come back.
 
 Behind a proxy, `req.ip` is only right if Express [knows that proxy](#behind-a-proxy). For a more reliable address, use [Hopwalk](https://github.com/Gamote/hopwalk/blob/main/docs/frameworks/express.md).
 
@@ -37,7 +37,7 @@ Behind a proxy, `req.ip` is only right if Express [knows that proxy](#behind-a-p
 Your own login code finds the user, here as `req.user`. Put the limits below it. Give users a limit of their own, and visitors a larger number, since a whole office can share one address:
 
 ```ts
-import { expressLimits } from "@limitwell/express";
+import { expressLimiter } from "@limitwell/express";
 import express from "express";
 import { addressKey, defineLimits, rate, skip } from "limitwell";
 
@@ -54,14 +54,14 @@ const limits = defineLimits({
   perUser: rate(100, { minutes: 1 }),
   perVisitor: rate(600, { minutes: 1 }),
 });
-const protect = expressLimits(limits);
+const limiter = expressLimiter(limits);
 
 const app = express();
 
 // your login code, which sets req.user
 
 app.use(
-  protect({
+  limiter({
     perUser: (req) => req.user?.id ?? skip,
     perVisitor: (req) => (req.user ? skip : addressKey(req.ip)),
   }),
@@ -73,7 +73,7 @@ app.use(
 With [a number for each plan](../guides/offer-plans.md), one limit is enough. Visitors are a plan too:
 
 <!-- ts
-import { expressLimits } from "@limitwell/express";
+import { expressLimiter } from "@limitwell/express";
 import express from "express";
 import { addressKey, defineLimits, rate } from "limitwell";
 const app = express();
@@ -82,9 +82,9 @@ const app = express();
 const limits = defineLimits({
   perCaller: rate({ visitor: 300, free: 60, paid: 1_000 }, { minutes: 1 }),
 });
-const protect = expressLimits(limits);
+const limiter = expressLimiter(limits);
 
-app.use(protect({ perCaller: (req) => req.user ?? { id: addressKey(req.ip), plan: "visitor" } }));
+app.use(limiter({ perCaller: (req) => req.user ?? { id: addressKey(req.ip), plan: "visitor" } }));
 ```
 
 ## One route
@@ -92,12 +92,12 @@ app.use(protect({ perCaller: (req) => req.user ?? { id: addressKey(req.ip), plan
 Name a limit at the route, and it holds there alone:
 
 <!-- ts
-import { expressLimits } from "@limitwell/express";
+import { expressLimiter } from "@limitwell/express";
 import express, { type Request, type RequestHandler } from "express";
 import { addressKey, defineLimits, rate } from "limitwell";
 const app = express();
-const connect = () => expressLimits(limits);
-declare const protect: ReturnType<typeof connect>;
+const makeLimiter = () => expressLimiter(limits);
+declare const limiter: ReturnType<typeof makeLimiter>;
 declare const sendInvite: RequestHandler;
 -->
 ```ts
@@ -110,11 +110,11 @@ const byAddress = (req: Request) => addressKey(req.ip);
 
 app.get("/health", (req, res) => res.send("ok")); // above the limits, so it has none
 
-app.use(protect({ perVisitor: byAddress }));
-app.post("/invite", protect({ invites: byAddress }), sendInvite);
+app.use(limiter({ perVisitor: byAddress }));
+app.post("/invite", limiter({ invites: byAddress }), sendInvite);
 ```
 
-For a part of your app, put the limits into its router, with `router.use(protect({ … }))`.
+For a part of your app, put the limits into its router, with `router.use(limiter({ … }))`.
 
 If a request meets the same limit twice, such as once for the app and once at the route, it counts once.
 
@@ -123,13 +123,13 @@ If a request meets the same limit twice, such as once for the app and once at th
 `concurrency` limits how much runs at the same time. The place is free again when your answer is out. For someone who is signed in, pass their ID, or an office shares the two places:
 
 <!-- ts
-import { expressLimits } from "@limitwell/express";
+import { expressLimiter } from "@limitwell/express";
 import express, { type Request } from "express";
 import { addressKey } from "limitwell";
 const app = express();
-const connect = () => expressLimits(limits);
+const makeLimiter = () => expressLimiter(limits);
 const byAddress = (req: Request) => addressKey(req.ip);
-declare const protect: ReturnType<typeof connect>;
+declare const limiter: ReturnType<typeof makeLimiter>;
 declare function makeExport(signal: AbortSignal | undefined): Promise<string>;
 -->
 ```ts
@@ -139,9 +139,9 @@ const limits = defineLimits({
   exports: concurrency(2),
 });
 
-app.get("/export", protect({ exports: byAddress }), async (req, res, next) => {
+app.get("/export", limiter({ exports: byAddress }), async (req, res, next) => {
   try {
-    res.send(await makeExport(protect.held(req)?.signal));
+    res.send(await makeExport(limiter.held(req)?.signal));
   } catch (error) {
     if (res.destroyed)
       res.end(); // a caller who leaves isn't an error
@@ -154,7 +154,7 @@ The signal stops the work when the caller leaves. Then end the answer all the sa
 
 Express doesn't tell anyone when a route has ended, only when its answer is out. If a route answers first and goes on working, its place is free too early. Count such work by itself, with [`limits.run()`](../reference/calls.md#limitsrun).
 
-A request that [waits](../limits/waiting.md) at its route keeps the places that it got further up in your app. So if one limit on slow work waits, name all of them in one `protect`.
+A request that [waits](../limits/waiting.md) at its route keeps the places that it got further up in your app. So if one limit on slow work waits, name all of them in one call of `limiter`.
 
 ## Downloads
 
@@ -162,18 +162,18 @@ A request that [waits](../limits/waiting.md) at its route keeps the places that 
 
 <!-- ts
 import type { Readable } from "node:stream";
-import { expressLimits } from "@limitwell/express";
+import { expressLimiter } from "@limitwell/express";
 import express, { type Request } from "express";
 import { addressKey, concurrency, defineLimits } from "limitwell";
 const app = express();
-const protect = expressLimits(defineLimits({ exports: concurrency(2) }));
+const limiter = expressLimiter(defineLimits({ exports: concurrency(2) }));
 const byAddress = (req: Request) => addressKey(req.ip);
 declare function readRows(): Readable;
 -->
 ```ts
 import { pipeline } from "node:stream";
 
-app.get("/rows", protect({ exports: byAddress }), (req, res) => {
+app.get("/rows", limiter({ exports: byAddress }), (req, res) => {
   pipeline(readRows(), res, () => {}); // also closes the stream when the caller leaves
 });
 ```
@@ -209,7 +209,7 @@ app.post("/login", express.json(), async (req, res) => {
 
 On Express 4, an error in an `async` route ends your app. Catch it there, and pass it to `next`.
 
-For other attempts, such as codes from a text message, `protect` can count the ones that your route refuses. [`failed`](../reference/express.md#failed) says which they are.
+For other attempts, such as codes from a text message, the limiter can count the ones that your route refuses. [`failed`](../reference/express.md#failed) says which they are.
 
 ## Behind a proxy
 
@@ -232,15 +232,15 @@ With `true`, visitors can make up their address, unless [your host replaces the 
 Put the limit below `express.json()`, and its function can read the body:
 
 <!-- ts
-import { expressLimits } from "@limitwell/express";
+import { expressLimiter } from "@limitwell/express";
 import express, { type RequestHandler } from "express";
 import { defineLimits, rate } from "limitwell";
 const app = express();
-const protect = expressLimits(defineLimits({ perInbox: rate(3, { hours: 1 }) }));
+const limiter = expressLimiter(defineLimits({ perInbox: rate(3, { hours: 1 }) }));
 declare const sendResetMail: RequestHandler;
 -->
 ```ts
-const perInbox = protect({
+const perInbox = limiter({
   perInbox: (req) => String(req.body?.email).trim().toLowerCase(),
 });
 
@@ -261,7 +261,7 @@ A limit on slow work or on failed attempts belongs at the route, below `express.
 
 ## Go further
 
-- [See all options](../reference/express.md#expresslimits), such as [your own answer](../reference/express.md#refuse) to a refused caller
+- [See all options](../reference/express.md#expresslimiter), such as [your own answer](../reference/express.md#refuse) to a refused caller
 - [Switch to Limitwell](../guides/switch-to-limitwell.md#1-write-your-limits) from `express-rate-limit`
 - [Test your limits](../guides/test-your-limits.md)
 - [Go to production](../guides/go-to-production.md) with a short checklist

@@ -1,7 +1,7 @@
 import newest, { type FastifyReply, type FastifyRequest } from "fastify";
 import { concurrency, failures, rate } from "limitwell";
 import { describe, expect, it } from "vitest";
-import { beforeHandler, fastifyLimits } from "../src/index.ts";
+import { beforeHandler, fastifyLimiter } from "../src/index.ts";
 import { moveTimeByHand, pass, SECOND, settle, until } from "./moved-time.ts";
 import { byAddress, describeEachFastify, me, Protocol, TestApp, watchLimits } from "./test-app.ts";
 import { Work } from "./work.ts";
@@ -13,15 +13,15 @@ const limitOpen = () =>
   watchLimits({ open: concurrency(1, { overLimit: { waitUpTo: { seconds: 30 } } }) });
 
 describeEachFastify("an app that closes, with $version", ({ fastify }) => {
-  it.each(["the same plugin", "a plugin of its own"])(
+  it.each(["the same limiter", "a limiter of its own"])(
     "refuses who waits at once, lets who runs finish, and leaves another app with $0 alone",
     async (which) => {
       const { limits } = limitOpen();
-      const protect = fastifyLimits(limits);
+      const limiter = fastifyLimiter(limits);
       const work = new Work();
       const [closes, stays] = [fastify(), fastify()];
-      await closes.register(protect, { open: byAddress });
-      await stays.register(which === "the same plugin" ? protect : fastifyLimits(limits), {
+      await closes.register(limiter, { open: byAddress });
+      await stays.register(which === "the same limiter" ? limiter : fastifyLimiter(limits), {
         open: byAddress,
       });
       for (const app of [closes, stays]) app.get("/", work.run);
@@ -54,7 +54,7 @@ describeEachFastify("an app that closes, with $version", ({ fastify }) => {
     app.addHook("onRequest", async ({ url }) => {
       if (url === "/late") await hook.run();
     });
-    await app.register(fastifyLimits(limits), { open: byAddress });
+    await app.register(fastifyLimiter(limits), { open: byAddress });
     for (const url of ["/", "/late"]) app.get(url, work.run);
     const runs = app.inject("/");
     await until(() => work.open === 1);
@@ -74,13 +74,13 @@ describeEachFastify("an app that closes, with $version", ({ fastify }) => {
       perCaller: rate(5, { minutes: 1 }),
       model: concurrency(1, { overLimit: { waitUpTo: { seconds: 30 } } }),
     });
-    const protect = fastifyLimits(limits);
+    const limiter = fastifyLimiter(limits);
     const [work, log] = [new Work(), new Work()];
     const signals: (AbortSignal | undefined)[] = [];
     const app = new TestApp({ fastify, protocol: Protocol.HTTP_1 });
-    await app.app.register(protect, { perCaller: byAddress, model: beforeHandler(byAddress) });
+    await app.app.register(limiter, { perCaller: byAddress, model: beforeHandler(byAddress) });
     app.app.addHook("preValidation", async (request) => {
-      signals.push(protect.held(request)?.signal);
+      signals.push(limiter.held(request)?.signal);
     });
     app.app.addHook("onSend", async (_request, reply) => {
       if (reply.statusCode === 503) await log.run();
@@ -113,7 +113,7 @@ describeEachFastify("a time limit of the app, with $version", ({ fastify }) => {
       if (request.url === "/hurried") setTimeout(() => reply.code(504).send("too slow"), SECOND);
       done();
     });
-    await app.register(fastifyLimits(limits), { open: byAddress });
+    await app.register(fastifyLimiter(limits), { open: byAddress });
     for (const url of ["/", "/hurried"]) app.get(url, work.run);
     const first = app.inject("/");
     await until(() => work.open === 1);
@@ -138,7 +138,7 @@ describe("the time limit of Fastify itself", () => {
   it("answers while a hook is busy: open work holds nothing any more, as when its caller leaves then", async () => {
     const { limits } = watchLimits({ open: concurrency(1) });
     const app = newest({ handlerTimeout: SECOND });
-    await app.register(fastifyLimits(limits), { open: byAddress });
+    await app.register(fastifyLimiter(limits), { open: byAddress });
     const hook = new Work();
     app.addHook("preHandler", async () => void (await hook.run()));
     app.get("/", async () => "in");
@@ -157,7 +157,7 @@ describe("the time limit of Fastify itself", () => {
     const left = async () => (await limits.inspect({ signIns: me })).signIns?.left;
     const check = new Work();
     const app = newest({ handlerTimeout: SECOND });
-    await app.register(fastifyLimits(limits, { failed }), { signIns: byAddress });
+    await app.register(fastifyLimiter(limits, { failed }), { signIns: byAddress });
     app.addHook("preHandler", async (_request, reply) => {
       await check.run();
       reply.code(401).send("no");
@@ -195,10 +195,10 @@ describe("the time limit of Fastify itself", () => {
         await log.run();
         await end();
       });
-      const protect = fastifyLimits(limits, {
+      const limiter = fastifyLimiter(limits, {
         failed: (_request, reply) => reply.statusCode === 401,
       });
-      await app.app.register(protect, { signIns: byAddress });
+      await app.app.register(limiter, { signIns: byAddress });
       app.app.addHook("preHandler", async () => void (await check.run()));
       app.app.get("/", async () => "in");
       await app.listen();

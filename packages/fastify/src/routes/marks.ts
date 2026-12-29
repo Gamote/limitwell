@@ -4,7 +4,7 @@ import { LimitError } from "limitwell";
 
 /** A mark on its way to a route. */
 export interface RouteMark extends Mark {
-  /** Has a plugin met a route that carries it? */
+  /** Has a limiter met a route that carries it? */
   wasSeen: boolean;
 }
 
@@ -18,7 +18,7 @@ export function putOnRoute(mark: RouteMark): object {
 
 const uncalled = Symbol("limitwell.uncalled");
 
-/** `{ ...protect.route }` copies what stands on the function itself, which would otherwise be nothing. */
+/** `{ ...limiter.route }` copies what stands on the function itself, which would otherwise be nothing. */
 export function noticeSpread(markRoute: object): void {
   Object.assign(markRoute, { [uncalled]: true });
 }
@@ -27,7 +27,7 @@ export function noticeSpread(markRoute: object): void {
 export function findMarks(route: RouteOptions): readonly RouteMark[] {
   if (uncalled in route)
     throw new LimitError(
-      "`...protect.route` protects nothing without its limits. Write `...protect.route({ perUser: (request) => request.user.id })`",
+      "`...limiter.route` limits nothing without its limits. Write `...limiter.route({ perUser: (request) => request.user.id })`",
     );
   return Object.getOwnPropertySymbols(route)
     .map((key): unknown => Reflect.get(route, key))

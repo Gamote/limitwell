@@ -5,11 +5,11 @@ import { keepInConfig } from "./kept-in-config.js";
 import { findMarks } from "./marks.js";
 import { addRoute, findScope } from "./scope.js";
 
-/** The routes that a plugin has met, each with the limits that it has to pass. */
+/** The routes that a limiter has met, each with the limits that it has to pass. */
 export class KnownRoutes {
   readonly #adapter: Adapter;
   readonly #inConfig = Symbol("limitwell.route");
-  /** By the hook that the plugin puts on each. */
+  /** By the hook that the limiter puts on each. */
   readonly #routes = new Map<unknown, KnownRoute>();
 
   constructor(adapter: Adapter) {
@@ -37,7 +37,7 @@ export class KnownRoutes {
     return original === undefined;
   }
 
-  /** Absent for a route from before the plugin, and for an address that leads nowhere. */
+  /** Absent for a route from before the limiter, and for an address that leads nowhere. */
   find({ routeOptions }: FastifyRequest): RouteLimits | undefined {
     const known: unknown = Reflect.get(routeOptions.config ?? {}, this.#inConfig);
     return known instanceof KnownRoute ? known.limits : undefined;
@@ -72,7 +72,7 @@ class KnownRoute {
     this.#read = read;
   }
 
-  /** Read at the first use: the plugin can be registered once more in the scope of a route, below it. */
+  /** Read at the first use: the limiter can be registered once more in the scope of a route, below it. */
   get limits(): RouteLimits {
     this.#limits ??= this.#read();
     return this.#limits;

@@ -10,7 +10,7 @@ import { createGzip } from "node:zlib";
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { concurrency, failures, rate } from "limitwell";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { fastifyLimits } from "../src/index.ts";
+import { fastifyLimiter } from "../src/index.ts";
 import { MINUTE, moveTimeByHand, pass, SECOND, settle, until } from "./moved-time.ts";
 import {
   byAddress,
@@ -64,7 +64,7 @@ interface Attempt {
   /** Does the route name the limit itself? Otherwise it holds for all routes. */
   readonly named: boolean;
   readonly leaves: boolean;
-  /** Adds what stands before the plugin. */
+  /** Adds what stands before the limiter. */
   readonly above?: (app: FastifyInstance) => unknown;
   readonly prepare?: (app: FastifyInstance, check: Work) => unknown;
   readonly handler: (reply: FastifyReply, check: Work) => Promise<unknown>;
@@ -180,7 +180,7 @@ const BEGUN_UNREAD: Readonly<Record<string, Stream>> = {
   },
 };
 
-/** What an app adds around the plugin. */
+/** What an app adds around the limiter. */
 interface Around {
   readonly above?: (app: FastifyInstance) => unknown;
   readonly below?: (app: FastifyInstance) => unknown;
@@ -199,10 +199,10 @@ describeEachConnection("the place of a stream, over $protocol with $version", (c
   ) {
     const watched = watchLimits({ open: concurrency(2) });
     const left = async () => (await watched.limits.inspect({ open: me })).open?.left;
-    const protect = fastifyLimits(watched.limits);
+    const limiter = fastifyLimiter(watched.limits);
     const app = new TestApp(connection);
     above?.(app.app);
-    await app.app.register(protect, { open: byAddress });
+    await app.app.register(limiter, { open: byAddress });
     below?.(app.app);
     const work = new Work();
     app.app.get("/", (request, reply) =>
@@ -210,7 +210,7 @@ describeEachConnection("the place of a stream, over $protocol with $version", (c
         request,
         reply,
         step: work.run,
-        signal: protect.held(request)?.signal as AbortSignal,
+        signal: limiter.held(request)?.signal as AbortSignal,
       }),
     );
     await app.listen();
@@ -314,7 +314,7 @@ describeEachConnection("the place of a stream, over $protocol with $version", (c
       { name, stream, where: "below", around: { below: failInOnSend } },
     ]),
   )(
-    "is held for $name for 30 seconds when a hook $where the plugin fails and it is never sent, with a notice",
+    "is held for $name for 30 seconds when a hook $where the limiter fails and it is never sent, with a notice",
     async ({ stream, around }) => {
       const { left, work, sent, notices } = await start(stream, "GET", around);
       expect((await sent.read()).status).toBe(500);
@@ -333,7 +333,7 @@ describeEachConnection("the place of a stream, over $protocol with $version", (c
     { where: "above", place: "above" },
     { where: "below", place: "below" },
   ] as const)(
-    "is given back at once when a hook $where the plugin replaces a stream that nobody has read",
+    "is given back at once when a hook $where the limiter replaces a stream that nobody has read",
     async ({ place }) => {
       const { limits, codes } = watchLimits({ open: concurrency(2) });
       const app = new TestApp(connection);
@@ -343,7 +343,7 @@ describeEachConnection("the place of a stream, over $protocol with $version", (c
           return "";
         });
       if (place === "above") replace();
-      await app.app.register(fastifyLimits(limits), { open: byAddress });
+      await app.app.register(fastifyLimiter(limits), { open: byAddress });
       if (place === "below") replace();
       app.app.get("/", async () => Readable.from(["some ", "text"]));
       await app.listen();
@@ -491,7 +491,7 @@ describeEachConnection(
       const collectGarbage: () => void = runInNewContext("gc");
       const { limits } = watchLimits({ open: concurrency(100) });
       const app = new TestApp(connection);
-      await app.app.register(fastifyLimits(limits), { open: byAddress });
+      await app.app.register(fastifyLimiter(limits), { open: byAddress });
       const camera = new Readable({ read: nothing }).setMaxListeners(0);
       const requests: WeakRef<FastifyRequest>[] = [];
       app.app.get("/", (request, reply) => {
@@ -523,7 +523,7 @@ describeEachConnection(
     it("gives its place back when the answer is out", async () => {
       const { limits, codes } = watchLimits({ open: concurrency(2) });
       const app = new TestApp(connection);
-      await app.app.register(fastifyLimits(limits), { open: byAddress });
+      await app.app.register(fastifyLimiter(limits), { open: byAddress });
       app.app.addHook("onSend", async (_request, _reply, payload) => {
         let text = "";
         for await (const piece of payload as ReadableStream) text += piece;
@@ -546,7 +546,7 @@ describeEachConnection(
       const watched = watchLimits({ open: concurrency(2), signIns: failures(5, { minutes: 15 }) });
       const app = new TestApp(connection);
       await app.app.register(
-        fastifyLimits(watched.limits, { failed: (_request, reply) => reply.statusCode === 401 }),
+        fastifyLimiter(watched.limits, { failed: (_request, reply) => reply.statusCode === 401 }),
         { signIns: byAddress, ...(hasOpen ? { open: byAddress } : {}) },
       );
       const work = new Work();
@@ -589,7 +589,7 @@ describeEachConnection(
         open: concurrency(2),
       });
       let asked = 0;
-      const protect = fastifyLimits(limits, {
+      const limiter = fastifyLimiter(limits, {
         failed(_request, reply) {
           asked += 1;
           return reply.statusCode === 401;
@@ -601,14 +601,14 @@ describeEachConnection(
         void reply.code(error.statusCode ?? 503).send(error);
       });
       above?.(app.app);
-      await app.app.register(protect, {
+      await app.app.register(limiter, {
         open: byAddress,
         ...(named ? {} : { signIns: byAddress }),
       });
       const check = new Work();
       await app.app.register(async (scope) => {
         await prepare?.(scope, check);
-        scope.post("/", named ? protect.route({ signIns: byAddress }) : {}, (_request, reply) =>
+        scope.post("/", named ? limiter.route({ signIns: byAddress }) : {}, (_request, reply) =>
           handler(reply, check),
         );
       });
@@ -856,7 +856,9 @@ describeEachConnection(
         leaves: true,
         prepare: async (app) => {
           const { limits } = watchLimits({ others: failures(5, { minutes: 15 }) });
-          await app.register(fastifyLimits(limits, { failed: () => false }), { others: byAddress });
+          await app.register(fastifyLimiter(limits, { failed: () => false }), {
+            others: byAddress,
+          });
           app.setErrorHandler((_error, _request, reply) => {
             void reply.code(401).send("signed out");
           });
@@ -890,18 +892,18 @@ describeEachConnection(
         tokens: rate(100, { hours: 1 }, { counts: "tokens" }),
         open: concurrency(2),
       });
-      const protect = fastifyLimits(limits);
+      const limiter = fastifyLimiter(limits);
       const app = new TestApp(connection);
-      await app.app.register(protect, { open: byAddress });
+      await app.app.register(limiter, { open: byAddress });
       const work = new Work();
       async function* pieces(request: FastifyRequest) {
         for (const tokens of [0, 10, 20, 30]) {
-          protect.held(request)?.setCost({ tokens });
+          limiter.held(request)?.setCost({ tokens });
           yield "a piece\n";
           await work.run();
         }
       }
-      app.app.get("/", protect.route({ tokens: byAddress }, { cost: { tokens: 50 } }), (request) =>
+      app.app.get("/", limiter.route({ tokens: byAddress }, { cost: { tokens: 50 } }), (request) =>
         Readable.from(pieces(request)),
       );
       await app.listen();
@@ -924,7 +926,7 @@ describeEachConnection(
 describeEachFastify("a stream of bytes, with $version", ({ fastify }) => {
   it("fills the buffer of a hook that brings its own", async () => {
     const app = fastify();
-    await app.register(fastifyLimits(watchLimits({ open: concurrency(1) }).limits), {
+    await app.register(fastifyLimiter(watchLimits({ open: concurrency(1) }).limits), {
       open: byAddress,
     });
     const pieces: string[] = [];
@@ -966,7 +968,7 @@ describeEachFastify("a response from `fetch`, with $version", (version) => {
   it("that a handler hands on gives its place back when the caller leaves", async () => {
     const { limits, codes } = watchLimits({ open: concurrency(2) });
     const app = new TestApp({ ...version, protocol: Protocol.HTTP_1 });
-    await app.app.register(fastifyLimits(limits), { open: byAddress });
+    await app.app.register(fastifyLimiter(limits), { open: byAddress });
     const { port } = upstream.address() as AddressInfo;
     app.app.get("/", () => fetch(`http://127.0.0.1:${port}/`));
     await app.listen();

@@ -4,35 +4,35 @@
 pnpm add limitwell @limitwell/fastify fastify
 ```
 
-The plugin works with Fastify 5.
+The package works with Fastify 5.
 
-Register the plugin above your routes:
+It gives you a limiter, which is a Fastify plugin. Register it above your routes:
 
 ```ts
-import { fastifyLimits } from "@limitwell/fastify";
+import { fastifyLimiter } from "@limitwell/fastify";
 import Fastify from "fastify";
 import { addressKey, defineLimits, rate } from "limitwell";
 
 const limits = defineLimits({
   perVisitor: rate(100, { minutes: 1 }),
 });
-const protect = fastifyLimits(limits);
+const limiter = fastifyLimiter(limits);
 
 const app = Fastify({ logger: true });
-await app.register(protect, { perVisitor: (request) => addressKey(request.ip) });
+await app.register(limiter, { perVisitor: (request) => addressKey(request.ip) });
 
 app.get("/", () => "hello");
 
 await app.listen({ port: 3000 });
 ```
 
-Each address gets 100 requests in any minute. After that, the plugin answers with status 429, and the header `Retry-After` says when to come back.
+Each address gets 100 requests in any minute. After that, the limiter answers with status 429, and the header `Retry-After` says when to come back.
 
 Behind a proxy, `request.ip` is only right if Fastify [knows that proxy](#behind-a-proxy). For a more reliable address, use [Hopwalk](https://github.com/Gamote/hopwalk/blob/main/docs/frameworks/fastify.md).
 
 ## Signed-in users
 
-Find the user in a hook above the plugin. Give users a limit of their own, and visitors a larger number, since a whole office can share one address:
+Find the user in a hook above the limiter. Give users a limit of their own, and visitors a larger number, since a whole office can share one address:
 
 <!-- ts
 // find-user.ts
@@ -44,7 +44,7 @@ export declare function findUser(authorization: string | undefined): Promise<Use
 -->
 
 ```ts
-import { fastifyLimits } from "@limitwell/fastify";
+import { fastifyLimiter } from "@limitwell/fastify";
 import Fastify from "fastify";
 import { addressKey, defineLimits, rate, skip } from "limitwell";
 import { findUser } from "./find-user.ts"; // your own code
@@ -60,6 +60,7 @@ const limits = defineLimits({
   perUser: rate(100, { minutes: 1 }),
   perVisitor: rate(600, { minutes: 1 }),
 });
+const limiter = fastifyLimiter(limits);
 
 const app = Fastify({ logger: true });
 
@@ -68,7 +69,7 @@ app.addHook("onRequest", async (request) => {
   request.user = await findUser(request.headers.authorization);
 });
 
-await app.register(fastifyLimits(limits), {
+await app.register(limiter, {
   perUser: (request) => request.user?.id ?? skip,
   perVisitor: (request) => (request.user ? skip : addressKey(request.ip)),
 });
@@ -79,7 +80,7 @@ await app.register(fastifyLimits(limits), {
 With [a number for each plan](../guides/offer-plans.md), one limit is enough. Visitors are a plan too:
 
 <!-- ts
-import { fastifyLimits } from "@limitwell/fastify";
+import { fastifyLimiter } from "@limitwell/fastify";
 import Fastify from "fastify";
 import { addressKey, defineLimits, rate } from "limitwell";
 const app = Fastify();
@@ -88,23 +89,24 @@ const app = Fastify();
 const limits = defineLimits({
   perCaller: rate({ visitor: 300, free: 60, paid: 1_000 }, { minutes: 1 }),
 });
+const limiter = fastifyLimiter(limits);
 
-await app.register(fastifyLimits(limits), {
+await app.register(limiter, {
   perCaller: (request) => request.user ?? { id: addressKey(request.ip), plan: "visitor" },
 });
 ```
 
 ## One route
 
-`protect.route` adds a limit to a single route, and `protect.none` leaves a route out:
+`limiter.route` adds a limit to a single route, and `limiter.skip` leaves a route out:
 
 <!-- ts
-import { fastifyLimits } from "@limitwell/fastify";
+import { fastifyLimiter } from "@limitwell/fastify";
 import Fastify, { type FastifyRequest, type RouteHandlerMethod } from "fastify";
 import { addressKey, defineLimits, rate } from "limitwell";
 const app = Fastify();
-const plugin = () => fastifyLimits(limits);
-declare const protect: ReturnType<typeof plugin>;
+const makeLimiter = () => fastifyLimiter(limits);
+declare const limiter: ReturnType<typeof makeLimiter>;
 declare const sendInvite: RouteHandlerMethod;
 -->
 ```ts
@@ -115,26 +117,26 @@ const limits = defineLimits({
 
 const byAddress = (request: FastifyRequest) => addressKey(request.ip);
 
-app.post("/invite", protect.route({ invites: byAddress }), sendInvite);
-app.get("/health", protect.none, () => "ok");
+app.post("/invite", limiter.route({ invites: byAddress }), sendInvite);
+app.get("/health", limiter.skip, () => "ok");
 ```
 
-Keep both below the plugin, or your app doesn't start. A route without either is limited wherever it stands.
+Keep both below the limiter, or your app doesn't start. A route without either is limited wherever it stands.
 
-Other options go beside it: `{ ...protect.route({ invites: byAddress }), schema }`.
+Other options go beside it: `{ ...limiter.route({ invites: byAddress }), schema }`.
 
 ## Slow work
 
-`concurrency` limits how much runs at the same time. The plugin gives the place back when your handler has ended. For someone who is signed in, pass their ID, or an office shares the two places:
+`concurrency` limits how much runs at the same time. The limiter gives the place back when your handler has ended. For someone who is signed in, pass their ID, or an office shares the two places:
 
 <!-- ts
-import { fastifyLimits } from "@limitwell/fastify";
+import { fastifyLimiter } from "@limitwell/fastify";
 import Fastify, { type FastifyRequest } from "fastify";
 import { addressKey } from "limitwell";
 const app = Fastify();
-const plugin = () => fastifyLimits(limits);
+const makeLimiter = () => fastifyLimiter(limits);
 const byAddress = (request: FastifyRequest) => addressKey(request.ip);
-declare const protect: ReturnType<typeof plugin>;
+declare const limiter: ReturnType<typeof makeLimiter>;
 declare function makeExport(signal: AbortSignal | undefined): Promise<string>;
 -->
 ```ts
@@ -144,16 +146,16 @@ const limits = defineLimits({
   exports: concurrency(2),
 });
 
-app.get("/export", protect.route({ exports: byAddress }), async (request, reply) => {
+app.get("/export", limiter.route({ exports: byAddress }), async (request, reply) => {
   try {
-    return await makeExport(protect.held(request)?.signal);
+    return await makeExport(limiter.held(request)?.signal);
   } catch (error) {
     if (!reply.raw.destroyed) throw error; // a caller who leaves isn't an error
   }
 });
 ```
 
-The signal stops the work when the caller leaves. Write such a handler as an `async` function that returns its answer, so that the plugin sees when it ends. If it waits for `reply`, or returns a stream, a caller who reads nothing can keep the place for up to twice [`longestWork`](../reference/settings.md#definelimits).
+The signal stops the work when the caller leaves. Write such a handler as an `async` function that returns its answer, so that the limiter sees when it ends. If it waits for `reply`, or returns a stream, a caller who reads nothing can keep the place for up to twice [`longestWork`](../reference/settings.md#definelimits).
 
 Work beside the answer, as in `await Promise.all([reply, work()])`, can lose its place as soon as the caller leaves. Count such work by itself, with [`limits.run()`](../reference/calls.md#limitsrun).
 
@@ -162,7 +164,7 @@ Work beside the answer, as in `await Promise.all([reply, work()])`, can lose its
 If your handler returns a stream, its place is free when the stream closes.
 
 - If you write the stream yourself, make it with [`Readable.from`](https://nodejs.org/api/stream.html#streamreadablefromiterable-options). That one closes only when its work has stopped
-- Return a web stream as it is, and pass `protect.held(request)?.signal` to what fills it, such as `fetch`. If that doesn't stop at once, its place stays taken for 30 seconds after the caller has left. Don't pass the stream through `Readable.fromWeb`, which can give the place back while the work goes on
+- Return a web stream as it is, and pass `limiter.held(request)?.signal` to what fills it, such as `fetch`. If that doesn't stop at once, its place stays taken for 30 seconds after the caller has left. Don't pass the stream through `Readable.fromWeb`, which can give the place back while the work goes on
 
 ## A login
 
@@ -220,11 +222,11 @@ With `true`, visitors can make up their address, unless [your host replaces the 
 The body isn't there yet when a request arrives. Wrap the function in `beforeHandler`, and the limit is checked after the body has been read:
 
 <!-- ts
-import { fastifyLimits } from "@limitwell/fastify";
+import { fastifyLimiter } from "@limitwell/fastify";
 import Fastify, { type RouteHandlerMethod } from "fastify";
 import { defineLimits, rate } from "limitwell";
 const app = Fastify();
-const protect = fastifyLimits(defineLimits({ perInbox: rate(3, { hours: 1 }) }));
+const limiter = fastifyLimiter(defineLimits({ perInbox: rate(3, { hours: 1 }) }));
 declare const sendResetMail: RouteHandlerMethod;
 -->
 ```ts
@@ -235,7 +237,7 @@ const inbox = beforeHandler((request) => {
   return email.trim().toLowerCase();
 });
 
-app.post("/reset-password", protect.route({ perInbox: inbox }), sendResetMail);
+app.post("/reset-password", limiter.route({ perInbox: inbox }), sendResetMail);
 ```
 
 If such a route has several limits, wrap the functions of all. Otherwise the early ones count a request that a later one refuses.
@@ -249,7 +251,7 @@ Fastify runs hooks in the order in which you add them. Keep this order:
 3. Your limits
 4. Your routes
 
-If one part of your app needs limits of its own, register the plugin in the app first, and then again in that [scope](https://fastify.dev/docs/latest/Reference/Encapsulation/). The other way round, the limits of the app wouldn't hold there, so your app doesn't start. The error says what to move.
+If one part of your app needs limits of its own, register the limiter in the app first, and then again in that [scope](https://fastify.dev/docs/latest/Reference/Encapsulation/). The other way round, the limits of the app wouldn't hold there, so your app doesn't start. The error says what to move.
 
 ## Stop your app
 
@@ -278,7 +280,7 @@ If you have several sets of limits, such as one for [a login](#a-login), close t
 
 ## Go further
 
-- [See all options](../reference/fastify.md#fastifylimits), such as [your own answer](../reference/fastify.md#refuse) to a refused caller
+- [See all options](../reference/fastify.md#fastifylimiter), such as [your own answer](../reference/fastify.md#refuse) to a refused caller
 - [Switch to Limitwell](../guides/switch-to-limitwell.md#1-write-your-limits) from `@fastify/rate-limit`
 - [Test your limits](../guides/test-your-limits.md)
 - [Go to production](../guides/go-to-production.md) with a short checklist

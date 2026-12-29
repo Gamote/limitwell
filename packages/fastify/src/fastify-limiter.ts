@@ -23,8 +23,8 @@ import {
 } from "limitwell";
 import type { Adapter } from "limitwell/adapter";
 import { lookAtTrust } from "./callers/every-proxy.js";
-import type { FastifyOptions } from "./options.js";
-import type { Protect } from "./protect.js";
+import type { FastifyLimiter } from "./limiter.js";
+import type { FastifyLimiterOptions } from "./options.js";
 import { addHooks, type LimitedRequests } from "./requests/hooks.js";
 import { onFastify } from "./requests/on-fastify.js";
 import { noticeSpread, putOnRoute, type RouteMark } from "./routes/marks.js";
@@ -37,30 +37,34 @@ const NAME = "@limitwell/fastify";
 const NAMES_OF_FASTIFY = ["prefix", "logLevel", "logSerializers"];
 
 /**
- * Connects your limits to a Fastify app. The plugin asks before each request, refuses with an answer when there is no
- * room, and gives back what the request held once its answer is out and its handler has ended, also when the caller left
- * first.
+ * Puts your limits in front of the routes of a Fastify app. The limiter is a plugin, which asks before each request,
+ * refuses with an answer when there is no room, and gives back what the request held once its answer is out and its
+ * handler has ended, also when the caller left first.
  *
  * It limits the scope it is registered in and every scope inside. Register it with `await` and above the routes: only
  * then can it see when a handler ends. Routes that must never be refused, such as webhooks, go into a scope of their
- * own, or carry `protect.none`.
+ * own, or carry `limiter.skip`.
  *
  * ```ts
  * const limits = defineLimits({ perAddress: rate(100, { minutes: 1 }) });
- * await app.register(fastifyLimits(limits), { perAddress: (request) => addressKey(request.ip) });
+ * const limiter = fastifyLimiter(limits);
+ * await app.register(limiter, { perAddress: (request) => addressKey(request.ip) });
  * ```
  */
-export function fastifyLimits<const L extends LimitMap>(
+export function fastifyLimiter<const L extends LimitMap>(
   limits: Limits<L>,
   ...[options]: HasFailures<L, keyof L> extends true
-    ? [options: FastifyOptions<L>]
-    : [options?: FastifyOptions<L>]
-): Protect<L> {
-  return createPlugin(findAdapter(limits, "fastifyLimits"), options) as unknown as Protect<L>;
+    ? [options: FastifyLimiterOptions<L>]
+    : [options?: FastifyLimiterOptions<L>]
+): FastifyLimiter<L> {
+  return createPlugin(
+    findAdapter(limits, "fastifyLimiter"),
+    options,
+  ) as unknown as FastifyLimiter<L>;
 }
 
 function createPlugin(adapter: Adapter, given: unknown) {
-  const options = checkOptions(adapter, given, "fastifyLimits", onFastify.advice);
+  const options = checkOptions(adapter, given, "fastifyLimiter", onFastify.advice);
   refuseNamesOfFastify(adapter);
   const limiter: Limiter = { adapter, options, framework: onFastify };
   const requests: LimitedRequests = new RequestField("limitwell.request");
@@ -71,9 +75,9 @@ function createPlugin(adapter: Adapter, given: unknown) {
     const outer = findScope(app, adapter);
     if (outer !== undefined && outer.plugin !== plugin)
       throw new LimitError(
-        "These limits are registered already, by another fastifyLimits(). Make one plugin of them, and register it again for a scope inside",
+        "These limits are registered already, by another fastifyLimiter(). Make one limiter of them, and register it again for a scope inside",
       );
-    const named = checkCallers(adapter, readCallers(registered), "protect.route");
+    const named = checkCallers(adapter, readCallers(registered), "limiter.route");
     const callers = { ...outer?.callers, ...named };
     unused.addNamed(callers);
     const openApp = outer?.app ?? new OpenApp();
@@ -97,8 +101,8 @@ function createPlugin(adapter: Adapter, given: unknown) {
       if (findScope(app, adapter) === scope) refuseLateLimits(app, adapter, scope);
       if (scope.firstRoute === undefined && !isOutermost(app))
         reportNoRoutes(adapter, Object.keys(named));
-      // Fastify names no route from before the plugin, and each of them has to pass the limits all the same.
-      const rest = isOutermost(app) ? "everything else" : "other routes in the plugin's scope";
+      // Fastify names no route from before the limiter, and each of them has to pass the limits all the same.
+      const rest = isOutermost(app) ? "everything else" : "other routes in the limiter's scope";
       if (outer === undefined) findScope(app, adapter)?.otherRoutes.tell(rest);
       done();
     });
@@ -137,18 +141,18 @@ function createPlugin(adapter: Adapter, given: unknown) {
   };
 
   function route(who: Readonly<Record<string, unknown>>, options?: unknown) {
-    return mark(readMark(adapter, who, options, "protect.route"), route);
+    return mark(readMark(adapter, who, options, "limiter.route"), route);
   }
 
-  function none() {
-    return mark({ adapter, callers: {}, isNone: true }, none);
+  function skip() {
+    return mark({ adapter, callers: {}, isSkipped: true }, skip);
   }
 
   const held = (request: FastifyRequest) => requests.get(request)?.describeHeld();
 
   noticeSpread(route);
   Object.assign(plugin, { route, held }, FOR_FASTIFY);
-  return Object.defineProperty(plugin, "none", { get: none });
+  return Object.defineProperty(plugin, "skip", { get: skip });
 }
 
 /** How `fastify-plugin` marks a plugin that belongs to the scope it is registered in, and says which Fastify it needs. */
@@ -173,13 +177,13 @@ function readCallers(registered: Readonly<Record<string, unknown>>) {
   const [ignored] = own.find(([, value]) => value !== undefined) ?? [];
   if (ignored !== undefined)
     throw new LimitError(
-      `\`${ignored}\` does nothing here: the plugin limits the whole scope that it is registered in. Register it inside of a scope that has this ${ignored}`,
+      `\`${ignored}\` does nothing here: the limiter holds for the whole scope that it is registered in. Register it inside of a scope that has this ${ignored}`,
     );
   return callers;
 }
 
 /**
- * A limit that comes around a scope only after the scope has registered the plugin doesn't hold there, or counts twice.
+ * A limit that comes around a scope only after the scope has registered the limiter doesn't hold there, or counts twice.
  * Without any limit both only look for the marks of single routes, and that does no harm.
  */
 function refuseLateLimits(
@@ -193,7 +197,7 @@ function refuseLateLimits(
   if (!isMissing && !(isTwice && Object.keys(callers).length > 0)) return;
   const name = firstRoute === undefined ? `"${app.pluginName.slice(0, 200)}"` : `of ${firstRoute}`;
   throw new LimitError(
-    `Move \`await app.register(...)\` with the plugin above the scope ${name}, which registers the same limits. Whatever is registered below that scope would count twice there, or not hold at all`,
+    `Move \`await app.register(limiter)\` above the scope ${name}, which registers the same limits. Whatever is registered below that scope would count twice there, or not hold at all`,
   );
 }
 

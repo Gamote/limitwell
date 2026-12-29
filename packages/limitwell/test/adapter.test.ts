@@ -1352,11 +1352,11 @@ it("refuses a request whose cost has a unit that nobody knows", async () => {
 it("refuses an option and a unit that nobody knows, in the words of the core", () => {
   const { adapter } = openLimits();
   const names = ["headers", "refuse"] as const;
-  expect(adapter.readOptions({ headers: true }, names, "fastifyLimits()")).toEqual({
+  expect(adapter.readOptions({ headers: true }, names, "fastifyLimiter()")).toEqual({
     headers: true,
   });
-  expect(() => adapter.readOptions({ header: true }, names, "fastifyLimits()")).toThrow(
-    'fastifyLimits() has no option "header". It has headers, refuse',
+  expect(() => adapter.readOptions({ header: true }, names, "fastifyLimiter()")).toThrow(
+    'fastifyLimiter() has no option "header". It has headers, refuse',
   );
   adapter.checkCost({ tokens: (request: { size: number }) => request.size });
   expect(() => adapter.checkCost({ token: 5 })).toThrow(

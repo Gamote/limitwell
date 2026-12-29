@@ -5,7 +5,7 @@ import { PassThrough, pipeline, Readable } from "node:stream";
 import type { Request, Response } from "express";
 import { concurrency, failures, rate } from "limitwell";
 import { afterEach, expect, it, vi } from "vitest";
-import { expressLimits } from "../src/index.ts";
+import { expressLimiter } from "../src/index.ts";
 import {
   byAddress,
   describeEachExpress,
@@ -45,7 +45,7 @@ describeEachExpress("open work with $version", ({ express }) => {
   function limitOpen(size = 1) {
     const watched = watchLimits({ open: concurrency(size) });
     const left = async () => (await watched.limits.inspect({ open: me })).open?.left;
-    return { ...watched, left, protect: expressLimits(watched.limits) };
+    return { ...watched, left, limiter: expressLimiter(watched.limits) };
   }
 
   it.each<{ way: string; answer: (res: Response, next: (error?: unknown) => void) => unknown }>([
@@ -63,12 +63,12 @@ describeEachExpress("open work with $version", ({ express }) => {
     { way: "through a stream", answer: (res) => Readable.from(["a", "b"]).pipe(res) },
     { way: "through a pipeline", answer: (res) => pipeline(Readable.from(["a"]), res, () => {}) },
   ])("has its place until the answer is out, when the route answers $way", async (it) => {
-    const { protect, left, codes } = limitOpen();
+    const { limiter, left, codes } = limitOpen();
     const work = new Work();
     const app = express();
     app.get(
       "/",
-      protect({ open: byAddress }),
+      limiter({ open: byAddress }),
       (_req, res, next) => {
         void work.run().then(() => it.answer(res, next));
       },
@@ -88,10 +88,10 @@ describeEachExpress("open work with $version", ({ express }) => {
   });
 
   it("has its place while a file is sent", async () => {
-    const { protect, left, codes } = limitOpen();
+    const { limiter, left, codes } = limitOpen();
     const file = import.meta.filename;
     const app = express();
-    app.get("/", protect({ open: byAddress }), (_req, res) => res.sendFile(file));
+    app.get("/", limiter({ open: byAddress }), (_req, res) => res.sendFile(file));
     const listening = await Listening.start(app);
     expect((await listening.ask("/")).body).toBe(readFileSync(file, "utf8"));
     await until(async () => (await left()) === 1);
@@ -100,11 +100,11 @@ describeEachExpress("open work with $version", ({ express }) => {
 
   it("of a WebSocket ends with its connection, and is no failed attempt", async () => {
     const { limits, codes } = watchLimits({ open: concurrency(1), logins: failures(1, minute) });
-    const protect = expressLimits(limits, { failed: (_req, res) => res.statusCode === 401 });
+    const limiter = expressLimiter(limits, { failed: (_req, res) => res.statusCode === 401 });
     let opened = 0;
     const app = express();
-    app.use(protect({ open: byAddress, logins: byAddress }));
-    app.get("/chat", protect({ logins: byAddress }), () => {
+    app.use(limiter({ open: byAddress, logins: byAddress }));
+    app.get("/chat", limiter({ logins: byAddress }), () => {
       opened += 1;
     });
     const { server } = await Listening.start(app);
@@ -131,22 +131,22 @@ describeEachExpress("open work with $version", ({ express }) => {
   });
 
   it("holds one place for its app and its route together", async () => {
-    const { protect, left } = limitOpen();
+    const { limiter, left } = limitOpen();
     const app = express();
-    app.use(protect({ open: byAddress }));
-    app.get("/", protect({ open: byAddress }), protect({ open: byAddress }), ok);
+    app.use(limiter({ open: byAddress }));
+    app.get("/", limiter({ open: byAddress }), limiter({ open: byAddress }), ok);
     const listening = await Listening.start(app);
     expect(await listening.askTimes(2, "/")).toEqual([200, 200]);
     await until(async () => (await left()) === 1);
   });
 
   it("stops by its signal when the caller leaves, and keeps the place until it has ended", async () => {
-    const { protect, left, codes } = limitOpen();
+    const { limiter, left, codes } = limitOpen();
     let reason: unknown;
     const stopped = new Work();
     const app = express();
-    app.get("/", protect({ open: byAddress }), (req, _res, next) => {
-      const signal = protect.held(req)?.signal as AbortSignal;
+    app.get("/", limiter({ open: byAddress }), (req, _res, next) => {
+      const signal = limiter.held(req)?.signal as AbortSignal;
       signal.addEventListener("abort", () => {
         reason = signal.reason;
         void stopped.run().then(() => next(reason));
@@ -168,14 +168,14 @@ describeEachExpress("open work with $version", ({ express }) => {
 
   it("goes on without its caller where the route says so, also below a limit for all routes", async () => {
     const { limits, codes } = watchLimits({ all: rate(9, minute), open: concurrency(1) });
-    const protect = expressLimits(limits);
+    const limiter = expressLimiter(limits);
     const work = new Work();
     let signal: AbortSignal | undefined;
     const app = express();
-    app.use(protect({ all: byAddress }));
-    const webhook = protect({ open: byAddress }, { runWhenCallerLeft: true });
+    app.use(limiter({ all: byAddress }));
+    const webhook = limiter({ open: byAddress }, { runWhenCallerLeft: true });
     app.post("/webhook", webhook, (req, res) => {
-      signal = protect.held(req)?.signal;
+      signal = limiter.held(req)?.signal;
       void work.run().then(() => res.send("done"));
     });
     const listening = await Listening.start(app);
@@ -217,11 +217,11 @@ describeEachExpress("open work with $version", ({ express }) => {
       },
     },
   ])("gives its place back at once when its caller leaves: $what", async ({ send }) => {
-    const { protect, left, codes } = limitOpen();
+    const { limiter, left, codes } = limitOpen();
     const errors: unknown[] = [];
     const app = express();
-    app.get("/", protect({ open: byAddress }), (req, res, next) => {
-      void send(protect.held(req), res, next);
+    app.get("/", limiter({ open: byAddress }), (req, res, next) => {
+      void send(limiter.held(req), res, next);
     });
     app.use((error: unknown, _req: Request, res: Response, _next: unknown) => {
       errors.push(error);
@@ -239,9 +239,9 @@ describeEachExpress("open work with $version", ({ express }) => {
 
   it("gives its place back 30 seconds after its caller has left, when nobody answers", async () => {
     stopTime();
-    const { protect, left, notices } = limitOpen();
+    const { limiter, left, notices } = limitOpen();
     const app = express();
-    app.get("/job/:id", protect({ open: byAddress }), () => undefined);
+    app.get("/job/:id", limiter({ open: byAddress }), () => undefined);
     const listening = await Listening.start(app);
     const { leave } = listening.begin("/job/7");
     await until(async () => (await left()) === 0);
@@ -262,10 +262,10 @@ describeEachExpress("open work with $version", ({ express }) => {
 
   it("knows a stream that stays open behind `pipe` when its caller has left", async () => {
     stopTime();
-    const { protect, left, notices } = limitOpen();
+    const { limiter, left, notices } = limitOpen();
     const source = new PassThrough();
     const app = express();
-    app.get("/", protect({ open: byAddress }), (_req, res) => {
+    app.get("/", limiter({ open: byAddress }), (_req, res) => {
       source.pipe(res);
       source.write("a");
     });
@@ -286,7 +286,7 @@ describeEachExpress("open work with $version", ({ express }) => {
     const { limits, codes } = watchLimits({
       open: concurrency(1, { overLimit: { waitUpTo: minute } }),
     });
-    const protect = expressLimits(limits);
+    const limiter = expressLimiter(limits);
     const work = new Work();
     const errors: unknown[] = [];
     let [arrived, left] = [0, 0];
@@ -298,10 +298,10 @@ describeEachExpress("open work with $version", ({ express }) => {
       });
       next();
     });
-    app.get("/", protect({ open: byAddress }), (_req, res) => {
+    app.get("/", limiter({ open: byAddress }), (_req, res) => {
       void work.run().then(() => res.send("done"));
     });
-    app.get("/webhook", protect({ open: byAddress }, { runWhenCallerLeft: true }), (_req, res) => {
+    app.get("/webhook", limiter({ open: byAddress }, { runWhenCallerLeft: true }), (_req, res) => {
       void work.run().then(() => res.send("done"));
     });
     app.use((error: unknown, _req: Request, res: Response, _next: unknown) => {
@@ -329,7 +329,7 @@ describeEachExpress("open work with $version", ({ express }) => {
 
   it("refuses whoever waits when the limits close, and runs nothing for them", async () => {
     const { limits } = watchLimits({ open: concurrency(1, { overLimit: { waitUpTo: minute } }) });
-    const protect = expressLimits(limits);
+    const limiter = expressLimiter(limits);
     const work = new Work();
     let [arrived, left] = [0, 0];
     const app = express();
@@ -344,7 +344,7 @@ describeEachExpress("open work with $version", ({ express }) => {
       ["/", false],
       ["/webhook", true],
     ] as const)
-      app.get(path, protect({ open: byAddress }, { runWhenCallerLeft }), (_req, res) => {
+      app.get(path, limiter({ open: byAddress }, { runWhenCallerLeft }), (_req, res) => {
         void work.run().then(() => res.send("done"));
       });
     const listening = await Listening.start(app);
@@ -371,12 +371,12 @@ describeEachExpress("open work with $version", ({ express }) => {
       all: rate(9, minute),
       other: concurrency(2),
     });
-    const protect = expressLimits(limits);
+    const limiter = expressLimiter(limits);
     const app = express();
-    app.get("/nothing", (req, res) => res.json({ held: protect.held(req) ?? null }));
-    app.use(protect({ all: byAddress, open: byAddress }));
-    app.get("/", protect({ other: byAddress }), (req, res) => {
-      const held = protect.held(req);
+    app.get("/nothing", (req, res) => res.json({ held: limiter.held(req) ?? null }));
+    app.use(limiter({ all: byAddress, open: byAddress }));
+    app.get("/", limiter({ other: byAddress }), (req, res) => {
+      const held = limiter.held(req);
       const lefts = Object.entries(held?.limits ?? {}).map(([name, limit]) => [name, limit?.left]);
       res.json({ lefts, keys: Object.keys(held ?? {}), aborted: held?.signal?.aborted });
     });
@@ -398,11 +398,11 @@ describeEachExpress("open work with $version", ({ express }) => {
       watchLimits({ open: concurrency(3) }),
       watchLimits({ others: concurrency(3) }),
     ];
-    const [protect, protectOther] = [expressLimits(one), expressLimits(other)];
+    const [limiter, otherLimiter] = [expressLimiter(one), expressLimiter(other)];
     const app = express();
-    app.use(protect({ open: byAddress }), protectOther({ others: byAddress }));
+    app.use(limiter({ open: byAddress }), otherLimiter({ others: byAddress }));
     app.get("/", (req, res) => {
-      const all = [protect.held(req), protectOther.held(req)];
+      const all = [limiter.held(req), otherLimiter.held(req)];
       res.json(all.map((held) => Object.keys(held?.limits ?? {})));
     });
     const listening = await Listening.start(app);
@@ -410,27 +410,27 @@ describeEachExpress("open work with $version", ({ express }) => {
   });
 
   it("leaves no listeners at a connection that is used again and again", async () => {
-    const { protect } = limitOpen(3);
+    const { limiter } = limitOpen(3);
     const counts = new Set<number>();
     const app = express();
     app.use((req, _res, next) => {
       counts.add(req.socket.listenerCount("close"));
       next();
     });
-    app.get("/", protect({ open: byAddress }), ok);
+    app.get("/", limiter({ open: byAddress }), ok);
     const listening = await Listening.start(app);
     await listening.askTimes(15, "/");
     expect(counts.size).toBe(1);
   });
 
   it("ends for a request that somebody answers above the limits' own answer", async () => {
-    const { protect, left } = limitOpen();
+    const { limiter, left } = limitOpen();
     const app = express();
     app.use((_req, res, next) => {
       res.send("too late");
       next();
     });
-    app.get("/", protect({ open: byAddress }), () => {
+    app.get("/", limiter({ open: byAddress }), () => {
       throw new Error("must not run");
     });
     const listening = await Listening.start(app);

@@ -36,21 +36,21 @@ Everything by name. Each function has an entry with its arguments, their default
 
 ## For Fastify
 
-| Name                                          | What it does                                       |
-| --------------------------------------------- | -------------------------------------------------- |
-| [`fastifyLimits()`](fastify.md#fastifylimits) | Turns your limits into a plugin                    |
-| [`protect.route()`](fastify.md#protectroute)  | Adds limits to one route                           |
-| [`protect.none`](fastify.md#protectnone)      | Leaves a route without limits                      |
-| [`protect.held()`](fastify.md#protectheld)    | Gives you what a request holds, such as its signal |
-| [`beforeHandler()`](fastify.md#beforehandler) | Checks a limit right before the handler            |
+| Name                                            | What it does                                       |
+| ----------------------------------------------- | -------------------------------------------------- |
+| [`fastifyLimiter()`](fastify.md#fastifylimiter) | Makes your limiter, a Fastify plugin               |
+| [`limiter.route()`](fastify.md#limiterroute)    | Adds limits to one route                           |
+| [`limiter.skip`](fastify.md#limiterskip)        | Leaves a route without limits                      |
+| [`limiter.held()`](fastify.md#limiterheld)      | Gives you what a request holds, such as its signal |
+| [`beforeHandler()`](fastify.md#beforehandler)   | Checks a limit right before the handler            |
 
 ## For Express
 
-| Name                                          | What it does                                       |
-| --------------------------------------------- | -------------------------------------------------- |
-| [`expressLimits()`](express.md#expresslimits) | Connects your limits to an app                     |
-| [`protect()`](express.md#protect)             | Limits every route below it, or one route          |
-| [`protect.held()`](express.md#protectheld)    | Gives you what a request holds, such as its signal |
+| Name                                            | What it does                                       |
+| ----------------------------------------------- | -------------------------------------------------- |
+| [`expressLimiter()`](express.md#expresslimiter) | Makes your limiter for Express                     |
+| [`limiter()`](express.md#limiter)               | Limits every route below it, or one route          |
+| [`limiter.held()`](express.md#limiterheld)      | Gives you what a request holds, such as its signal |
 
 ## Constants
 

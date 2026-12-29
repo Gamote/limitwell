@@ -96,7 +96,7 @@ export function addHooks(
 }
 
 /**
- * Does the plugin have hooks behind all others for this request? Not on a route from before the plugin, and not when the
+ * Does the limiter have hooks behind all others for this request? Not on a route from before the limiter, and not when the
  * app has sent the request on to its handler for addresses that lead nowhere.
  */
 function hasHooksBehind({ route }: LimitedRequest, { is404 }: FastifyRequest): boolean {

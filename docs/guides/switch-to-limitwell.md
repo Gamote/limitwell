@@ -6,7 +6,7 @@ Write the same limits here, let both count for a while, and then take the old on
 
 ## 1. Write your limits
 
-From [`@fastify/rate-limit`](https://github.com/fastify/fastify-rate-limit), for the [plugin](../frameworks/fastify.md):
+From [`@fastify/rate-limit`](https://github.com/fastify/fastify-rate-limit), for the [package for Fastify](../frameworks/fastify.md):
 
 | You have                            | You write                                                                              |
 | ----------------------------------- | -------------------------------------------------------------------------------------- |
@@ -14,14 +14,14 @@ From [`@fastify/rate-limit`](https://github.com/fastify/fastify-rate-limit), for
 | `keyGenerator`                      | The function that names the caller, such as `(request) => addressKey(request.ip)`      |
 | `max` as a function                 | [A function](offer-plans.md#a-number-for-each-customer). Load the number first         |
 | `allowList`                         | [`skip`](../limits/several-limits.md#leave-someone-out) as the caller                  |
-| `config: { rateLimit: { max: 3 } }` | A second limit with [`protect.route`](../frameworks/fastify.md#one-route)              |
-| `config: { rateLimit: false }`      | `protect.none`                                                                         |
+| `config: { rateLimit: { max: 3 } }` | A second limit with [`limiter.route`](../frameworks/fastify.md#one-route)              |
+| `config: { rateLimit: false }`      | `limiter.skip`                                                                         |
 | `hook: "preHandler"`                | [`beforeHandler`](../frameworks/fastify.md#a-caller-from-the-body) around the function |
-| `errorResponseBuilder`              | [`refuse`](../reference/fastify.md#fastifylimits)                                      |
+| `errorResponseBuilder`              | [`refuse`](../reference/fastify.md#fastifylimiter)                                     |
 | `x-ratelimit-*` headers             | [`headers: true`](../reference/fastify.md#headers), since they are off by default      |
 | `continueExceeding`                 | [`block`](../limits/blocks.md), which more requests don't make longer                  |
 
-A route with a limit of its own has the general one too. To leave that out, write `protect.route({ perVisitor: () => skip, invites: byAddress })`.
+A route with a limit of its own has the general one too. To leave that out, write `limiter.route({ perVisitor: () => skip, invites: byAddress })`.
 
 From [`express-rate-limit`](https://github.com/express-rate-limit/express-rate-limit), for the [package for Express](../frameworks/express.md):
 
@@ -35,7 +35,7 @@ From [`express-rate-limit`](https://github.com/express-rate-limit/express-rate-l
 | `handler`, `message`, `statusCode` | [`refuse`](../reference/express.md#refuse)                                                                                                                                                    |
 | `legacyHeaders`, on by default     | [`headers: true`](../reference/express.md#headers). `X-RateLimit-Reset` is then a number of seconds from now, and no time of day                                                              |
 | `standardHeaders`                  | [`headers: HeaderStyle.DRAFT_12`](../reference/express.md#headers), which looks different from drafts 6 to 8                                                                                  |
-| `req.rateLimit`                    | [`protect.held(req)`](../reference/express.md#protectheld)                                                                                                                                    |
+| `req.rateLimit`                    | [`limiter.held(req)`](../reference/express.md#limiterheld)                                                                                                                                    |
 | `store`                            | [A store](../stores/README.md)                                                                                                                                                                |
 | `passOnStoreError: true`           | [`whenStoreDown: StoreDown.ALLOW`](../reference/settings.md#whenstoredown). By default each server counts alone                                                                               |
 

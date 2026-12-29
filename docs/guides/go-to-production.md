@@ -17,7 +17,7 @@ Everything else has a default that you can leave alone.
 
 Many platforms ask your app every few seconds whether it's still up. If a limit refuses them, the platform takes your app for broken and restarts it. So leave that route out:
 
-- With the Fastify plugin, write [`protect.none`](../frameworks/fastify.md#one-route) at the route. Without it, a route above the plugin is limited too
+- On Fastify, write [`limiter.skip`](../frameworks/fastify.md#one-route) at the route. Without it, a route above the limiter is limited too
 - In NestJS, [let its controller through](../frameworks/nestjs.md) in the guard
 - In Next.js, leave it out of the [`matcher`](../frameworks/nextjs.md#many-routes-at-once)
 - Everywhere else, put the route above your limits

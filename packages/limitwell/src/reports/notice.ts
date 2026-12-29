@@ -34,7 +34,7 @@ export const NoticeCode = {
   PROXY_NOT_TRUSTED: "PROXY_NOT_TRUSTED",
   /** Callers can make up their address. */
   FRAMEWORK_TRUSTS_EVERY_PROXY: "FRAMEWORK_TRUSTS_EVERY_PROXY",
-  /** Something protects nothing. */
+  /** Something limits nothing. */
   NOT_USED: "NOT_USED",
   /** Nobody looked whether an answer was a refusal. */
   ANSWER_NOT_READ: "ANSWER_NOT_READ",

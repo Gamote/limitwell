@@ -2,7 +2,7 @@ import { type AddressInfo, connect } from "node:net";
 import type { Request } from "express";
 import { addressKey, rate } from "limitwell";
 import { expect, it } from "vitest";
-import { expressLimits } from "../src/index.ts";
+import { expressLimiter } from "../src/index.ts";
 import {
   byAddress,
   describeEachExpress,
@@ -23,11 +23,11 @@ describeEachExpress("the address of a caller with $version", ({ express }) => {
     who: (req: Request) => string = byAddress,
   ) {
     const { limits, notices } = watchLimits({ perVisitor: rate(9, minute) });
-    const protect = expressLimits(limits);
+    const limiter = expressLimiter(limits);
     const app = express();
     if (trust !== undefined) app.set("trust proxy", trust);
     let counted = "";
-    app.get("/", protect({ perVisitor: (req) => (counted = who(req)) }), ok);
+    app.get("/", limiter({ perVisitor: (req) => (counted = who(req)) }), ok);
     const listening = await Listening.start(app);
     for (let i = 0; i < 2; i += 1) expect((await listening.ask("/", { headers })).status).toBe(200);
     return { counted, said: notices.map(({ code, message }) => ({ code, message })) };
@@ -95,7 +95,7 @@ describeEachExpress("the address of a caller with $version", ({ express }) => {
 
   it("is gone once the body was sent on to another server, and the log says where the limit belongs", async () => {
     const { limits, notices } = watchLimits({ perVisitor: rate(1, minute) });
-    const protect = expressLimits(limits);
+    const limiter = expressLimiter(limits);
     const app = express();
     app.use((req, _res, next) => {
       // As `undici` does it, also inside of a proxy, when it is through with a body.
@@ -103,7 +103,7 @@ describeEachExpress("the address of a caller with $version", ({ express }) => {
       req.destroy();
       next();
     });
-    app.post("/", protect({ perVisitor: byAddress }), ok);
+    app.post("/", limiter({ perVisitor: byAddress }), ok);
     const listening = await Listening.start(app);
     expect(await listening.askTimes(2, "/", { method: "POST", body: "{}" })).toEqual([200, 429]);
     expect(notices[0]).toMatchObject({
@@ -114,7 +114,7 @@ describeEachExpress("the address of a caller with $version", ({ express }) => {
 
   it("is no reason to end for a caller who has gone before anybody looks", async () => {
     const { limits, codes } = watchLimits({ perVisitor: rate(9, minute) });
-    const protect = expressLimits(limits);
+    const limiter = expressLimiter(limits);
     const asked: boolean[] = [];
     const app = express();
     app.use((req, _res, next) => {
@@ -123,7 +123,7 @@ describeEachExpress("the address of a caller with $version", ({ express }) => {
         asked.push(true);
       });
     });
-    app.get("/", protect({ perVisitor: byAddress }), () => {
+    app.get("/", limiter({ perVisitor: byAddress }), () => {
       throw new Error("must not run");
     });
     const listening = await Listening.start(app);

@@ -14,7 +14,7 @@ export interface Mark {
   readonly cost?: Cost | undefined;
   readonly runWhenCallerLeft?: boolean | undefined;
   /** The route is never limited. */
-  readonly isNone?: boolean;
+  readonly isSkipped?: boolean;
 }
 
 type GivenRouteOptions = Pick<Mark, "cost" | "runWhenCallerLeft">;

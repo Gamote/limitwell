@@ -20,7 +20,7 @@ export interface Advice {
 
 /** For every framework: a stream comes from Node, and the request holds a signal everywhere. */
 export const STREAM_BROKE_OFF =
-  "its answer was a stream that broke off, and nobody could see when the work behind it ended, so its place went 30 seconds later. Send the stream that does the work, such as `Readable.from(rows())`. Join streams with `pipeline` of node:stream, not with `pipe`, which leaves the first one open. End a stream that you write into yourself when the caller leaves. Stop the source of a web stream with `protect.held(request).signal`";
+  "its answer was a stream that broke off, and nobody could see when the work behind it ended, so its place went 30 seconds later. Send the stream that does the work, such as `Readable.from(rows())`. Join streams with `pipeline` of node:stream, not with `pipe`, which leaves the first one open. End a stream that you write into yourself when the caller leaves. Stop the source of a web stream with `limiter.held(request).signal`";
 
 export interface UnseenEnd {
   /** The limits don't know the route, and so not when its handler ends. */

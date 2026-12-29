@@ -15,7 +15,7 @@ import {
   rate,
 } from "limitwell";
 import { describe, expect, it } from "vitest";
-import { beforeHandler, fastifyLimits, HeaderStyle } from "../src/index.ts";
+import { beforeHandler, fastifyLimiter, HeaderStyle } from "../src/index.ts";
 import { MINUTE, moveTimeByHand, pass, SECOND, settle, until } from "./moved-time.ts";
 import { SlowStore } from "./slow-store.ts";
 import {
@@ -44,7 +44,7 @@ describeEachWay("limits that only count requests, on $way with $version", ({ fas
       const { limits } = watchLimits({ perCaller: rate(5, minute) }, { store });
       const work = new Work();
       const app = fastify();
-      await app.register(fastifyLimits(limits), { perCaller: byAddress });
+      await app.register(fastifyLimiter(limits), { perCaller: byAddress });
       app.get("/", work.run);
       await app.ready();
       store.answersAfterMs = 50;
@@ -70,10 +70,10 @@ describeEachWay("limits that only count requests, on $way with $version", ({ fas
         { observe: [{ ended: (work) => void ended.push(work.limits) }] },
       );
       const app = fastify();
-      const protect = fastifyLimits(limits);
-      await app.register(protect, { perCaller: byAddress });
+      const limiter = fastifyLimiter(limits);
+      await app.register(limiter, { perCaller: byAddress });
       app.get("/", ok);
-      app.get("/export", protect.route({ open: byAddress }), ok);
+      app.get("/export", limiter.route({ open: byAddress }), ok);
       await app.inject("/");
       expect(ended).toEqual([]);
       await app.inject("/export");
@@ -87,7 +87,7 @@ describeEachWay("limits that only count requests, on $way with $version", ({ fas
     const [hook, work] = [new Work(), new Work()];
     const app = fastify();
     app.addHook("onRequest", hook.run);
-    await app.register(fastifyLimits(limits), { perCaller: byAddress });
+    await app.register(fastifyLimiter(limits), { perCaller: byAddress });
     app.get("/", work.run);
     const asked = app.inject("/");
     await until(() => hook.open === 1);
@@ -105,10 +105,10 @@ describeEachWay("limits that only count requests, on $way with $version", ({ fas
 
   it("say what they hold at every limit, also at one that is asked right before the handler", async () => {
     const { limits } = watchLimits({ perCaller: rate(5, minute), perUser: rate(3, minute) });
-    const protect = fastifyLimits(limits);
+    const limiter = fastifyLimiter(limits);
     const app = fastify();
-    await app.register(protect, { perCaller: byAddress, perUser: beforeHandler(() => "ada") });
-    app.get("/", async (request) => protect.held(request)?.limits);
+    await app.register(limiter, { perCaller: byAddress, perUser: beforeHandler(() => "ada") });
+    app.get("/", async (request) => limiter.held(request)?.limits);
     expect((await app.inject("/")).json()).toMatchObject({
       perCaller: { left: 4 },
       perUser: { left: 2 },
@@ -123,12 +123,12 @@ describeEachWay("limits that only count requests, on $way with $version", ({ fas
         { perCaller: rate(5, minute) },
         { observe: [{ ended: ({ heldMs }) => void ended.push(heldMs) }] },
       );
-      const protect = fastifyLimits(limits);
+      const limiter = fastifyLimiter(limits);
       const app = fastify();
-      await app.register(protect, { perCaller: byAddress });
+      await app.register(limiter, { perCaller: byAddress });
       const told: unknown[] = [];
       const ask = (request: FastifyRequest) => {
-        const held = protect.held(request);
+        const held = limiter.held(request);
         told.push([held?.limits.perCaller?.left, held?.signal.aborted]);
         (held as Held | undefined)?.setCost({ tokens: 5 });
       };
@@ -157,9 +157,9 @@ describeEachWay("limits that only count requests, on $way with $version", ({ fas
     "are no open work any more when a hook has answered and the app asks long afterwards, on $way",
     async ({ rate }) => {
       const { limits } = watchLimits({ perCaller: rate(5, minute) });
-      const protect = fastifyLimits(limits);
+      const limiter = fastifyLimiter(limits);
       const app = fastify();
-      await app.register(protect, { perCaller: byAddress });
+      await app.register(limiter, { perCaller: byAddress });
       const requests: FastifyRequest[] = [];
       app.addHook("preHandler", (request, reply) => {
         requests.push(request);
@@ -168,7 +168,7 @@ describeEachWay("limits that only count requests, on $way with $version", ({ fas
       app.get("/", ok);
       await app.inject("/");
       await pass(SECOND);
-      for (const request of requests) protect.held(request);
+      for (const request of requests) limiter.held(request);
       let isClosed = false;
       void limits.close({ within: { minutes: 1 } }).then(() => {
         isClosed = true;
@@ -191,7 +191,7 @@ describeEachWay("limits that only count requests, on $way with $version", ({ fas
     };
     const { limits } = watchLimits({ perCaller: rate(5, minute) });
     const limited = fastify();
-    await limited.register(fastifyLimits(limits), { perCaller: byAddress });
+    await limited.register(fastifyLimiter(limits), { perCaller: byAddress });
     expect(await findOld(limited)).toEqual(await findOld(fastify()));
   });
 });
@@ -213,9 +213,9 @@ describeEachFastify("a function for the size that fails, with $version", ({ fast
         { store: open() },
       );
       const app = fastify();
-      const protect = fastifyLimits(limits, { headers: [HeaderStyle.DRAFT_12] });
-      await app.register(protect);
-      app.get("/things", protect.route({ perUser: () => "ada" }), ok);
+      const limiter = fastifyLimiter(limits, { headers: [HeaderStyle.DRAFT_12] });
+      await app.register(limiter);
+      app.get("/things", limiter.route({ perUser: () => "ada" }), ok);
       const { headers } = await app.inject("/things");
       expect(headers["ratelimit-policy"]).toBe('"perUser";q=3;w=60');
       expect(runs).toBe(1);
@@ -264,9 +264,9 @@ describe("methods of ours on a reply", () => {
       open: concurrency(5, waits),
       tries: failures(5, minute),
     });
-    const protect = fastifyLimits(limits, { failed: () => false });
+    const limiter = fastifyLimiter(limits, { failed: () => false });
     const app = newest();
-    await app.register(protect, asks as never);
+    await app.register(limiter, asks as never);
     const listMethods = async (_request: FastifyRequest, reply: FastifyReply) =>
       [reply, reply.raw].flatMap((one) =>
         Object.entries(one)
@@ -274,7 +274,7 @@ describe("methods of ours on a reply", () => {
           .map(([name]) => name),
       );
     app.get("/limited", listMethods);
-    app.get("/free", { ...protect.none }, listMethods);
+    app.get("/free", { ...limiter.skip }, listMethods);
     const before = (await app.inject("/free")).json();
     const now: string[] = (await app.inject("/limited")).json();
     expect(now.filter((name) => !before.includes(name)).sort()).toEqual([...changed].sort());
@@ -283,7 +283,7 @@ describe("methods of ours on a reply", () => {
   it("give back what those of Node do", async () => {
     const { limits } = watchLimits({ tries: failures(5, minute) });
     const app = newest();
-    await app.register(fastifyLimits(limits, { failed: () => false }), { tries: byAddress });
+    await app.register(fastifyLimiter(limits, { failed: () => false }), { tries: byAddress });
     app.get("/", (_request, reply) => {
       reply.hijack();
       const given = reply.raw.writeHead(200);
@@ -295,7 +295,7 @@ describe("methods of ours on a reply", () => {
   it("stand there once, however many requests come", async () => {
     const { limits } = watchLimits({ perCaller: rate(5, minute) });
     const app = newest();
-    await app.register(fastifyLimits(limits), { perCaller: byAddress });
+    await app.register(fastifyLimiter(limits), { perCaller: byAddress });
     const seen = new Set<unknown>();
     app.get("/", async (_request, { send, then }) => void seen.add(send).add(then));
     for (let i = 0; i < 3; i++) await app.inject("/");
@@ -311,7 +311,7 @@ describe("methods of ours on a reply", () => {
     other.get("/", see);
     await other.inject("/");
     const limited = newest();
-    await limited.register(fastifyLimits(limits), { perCaller: byAddress });
+    await limited.register(fastifyLimiter(limits), { perCaller: byAddress });
     limited.get("/", see);
     await limited.inject("/");
     await other.inject("/");
@@ -326,7 +326,7 @@ describeEachFastify("a caller who signs in after the check, with $version", ({ f
     const { limits, codes } = watchLimits({ perUser: rate(1000, minute) });
     const users = new WeakMap<FastifyRequest, string>();
     const app = fastify();
-    await app.register(fastifyLimits(limits), {
+    await app.register(fastifyLimiter(limits), {
       perUser: (request) => users.get(request) ?? "a guest",
     });
     let begun = 0;
@@ -432,7 +432,7 @@ describeEachConnection(
         const refused: Refused[] = [];
         const app = new TestApp(connection);
         const refuse = (one: Refused) => void refused.push(one);
-        await app.app.register(fastifyLimits(limits, { refuse }), { perCaller: byAddress });
+        await app.app.register(fastifyLimiter(limits, { refuse }), { perCaller: byAddress });
         app.app.get("/", work.run);
         await app.listen();
         store.answersAfterMs = 50;
@@ -453,7 +453,7 @@ describeEachConnection(
       async ({ rate }) => {
         const { limits } = watchLimits({ perCaller: rate(5, minute) });
         const app = new TestApp(connection);
-        await app.app.register(fastifyLimits(limits), { perCaller: byAddress });
+        await app.app.register(fastifyLimiter(limits), { perCaller: byAddress });
         const sent: unknown[] = [];
         app.app.addHook("onSend", async (_request, _reply, payload) => {
           sent.push(payload);
@@ -477,9 +477,9 @@ describeEachConnection(
 
     it("don't say that a caller has left who got the whole answer, to an app that asks only afterwards", async () => {
       const { limits } = watchLimits({ perCaller: rate(5, minute) });
-      const protect = fastifyLimits(limits);
+      const limiter = fastifyLimiter(limits);
       const app = new TestApp(connection);
-      await app.app.register(protect, { perCaller: byAddress });
+      await app.app.register(limiter, { perCaller: byAddress });
       const requests: FastifyRequest[] = [];
       app.app.get("/", async (request) => {
         requests.push(request);
@@ -488,7 +488,7 @@ describeEachConnection(
       await app.listen();
       await app.ask("/");
       await settle();
-      expect(requests.map((request) => protect.held(request)?.signal.aborted)).toEqual([false]);
+      expect(requests.map((request) => limiter.held(request)?.signal.aborted)).toEqual([false]);
     });
 
     // Over HTTP/2, a body that broke off ends like a whole one.
@@ -498,7 +498,7 @@ describeEachConnection(
         const { limits } = watchLimits({ perCaller: rate(5, minute) });
         const [hook, parser, handler] = [new Work(), new Work(), new Work()];
         const app = new TestApp(connection);
-        await app.app.register(fastifyLimits(limits), { perCaller: byAddress });
+        await app.app.register(fastifyLimiter(limits), { perCaller: byAddress });
         // As a hook does that unpacks the body.
         app.app.addHook("preParsing", async (_request, _reply, payload) => {
           const unpacked = payload.pipe(new PassThrough());
@@ -523,11 +523,11 @@ describeEachConnection(
       "end at the right moment for whoever asks what they hold, when the caller leaves during $what, on $way",
       async ({ rate, asks, add, endsAfterMs }) => {
         const { limits } = watchLimits({ perCaller: rate(5, minute) });
-        const protect = fastifyLimits(limits);
+        const limiter = fastifyLimiter(limits);
         const app = new TestApp(connection);
-        await app.app.register(protect, { perCaller: byAddress });
+        await app.app.register(limiter, { perCaller: byAddress });
         app.app.addHook("onRequest", (request, _reply, done) => {
-          protect.held(request);
+          limiter.held(request);
           done();
         });
         add(app.app);
@@ -577,7 +577,7 @@ const ASKED_LATE: readonly {
   readonly hookSends?: () => unknown;
   /** One before the answer, and then one behind it. */
   readonly hooksFail?: boolean;
-  /** The app adds its route before the plugin, which never sees it. */
+  /** The app adds its route before the limiter, which never sees it. */
   readonly isRouteFirst?: boolean;
   readonly asksAfterMs: number;
   /** Absent for a caller who stays and reads the answer. */
@@ -675,7 +675,7 @@ const ASKED_LATE: readonly {
     isAborted: false,
   },
   {
-    handler: "gives back a stream that breaks after 30 ms, on a route from before the plugin",
+    handler: "gives back a stream that breaks after 30 ms, on a route from before the limiter",
     answer: async () => breaksAfter30Ms(),
     isRouteFirst: true,
     asksAfterMs: 45,
@@ -733,7 +733,7 @@ describeEachConnection(
       async ({ rate, answer, hookTakesMs, hookSends, hooksFail, isRouteFirst, ...late }) => {
         const { asksAfterMs, leavesAfterMs, endsAfterMs, isAborted } = late;
         const { limits } = watchLimits({ perCaller: rate(5, minute) });
-        const protect = fastifyLimits(limits);
+        const limiter = fastifyLimiter(limits);
         const app = new TestApp(connection);
         const requests: FastifyRequest[] = [];
         const addRoute = () =>
@@ -742,7 +742,7 @@ describeEachConnection(
             return answer(reply);
           });
         if (isRouteFirst) addRoute();
-        await app.app.register(protect, { perCaller: byAddress });
+        await app.app.register(limiter, { perCaller: byAddress });
         if (hookTakesMs !== undefined)
           app.app.addHook("onSend", (_request, _reply, _payload, done) => {
             setTimeout(() => done(), hookTakesMs);
@@ -768,7 +768,7 @@ describeEachConnection(
         let endedAfterMs = Number.NaN;
         // It answers when no work is open any more, and looks every 20 ms.
         const ask = async () => {
-          signals.push(...requests.map((request) => protect.held(request)?.signal));
+          signals.push(...requests.map((request) => limiter.held(request)?.signal));
           void limits.close({ within: { seconds: 20 } }).then(() => {
             endedAfterMs = performance.now() - from;
           });
@@ -795,13 +795,13 @@ describeEachConnection(
       "ends when the app asks two limiters first as it hears that the caller has left, on $way",
       async ({ rate }) => {
         const app = new TestApp(connection);
-        const limiters = [1, 2].map(() => watchLimits({ perCaller: rate(5, minute) }).limits);
+        const all = [1, 2].map(() => watchLimits({ perCaller: rate(5, minute) }).limits);
         const signals: (AbortSignal | undefined)[] = [];
-        const protects = limiters.map((limits) => fastifyLimits(limits));
-        for (const protect of protects) await app.app.register(protect, { perCaller: byAddress });
+        const limiters = all.map((limits) => fastifyLimiter(limits));
+        for (const limiter of limiters) await app.app.register(limiter, { perCaller: byAddress });
         app.app.get("/", async (request, reply) => {
           request.raw.once("aborted", () => {
-            for (const protect of protects) signals.push(protect.held(request)?.signal);
+            for (const limiter of limiters) signals.push(limiter.held(request)?.signal);
           });
           return reply.send(endless());
         });
@@ -811,7 +811,7 @@ describeEachConnection(
         await sent.leave();
         await until(() => signals.length === 2);
         await settle();
-        const closed = limiters.map((limits) => limits.close({ within: { minutes: 1 } }));
+        const closed = all.map((limits) => limits.close({ within: { minutes: 1 } }));
         let isClosed = false;
         void Promise.all(closed).then(() => {
           isClosed = true;

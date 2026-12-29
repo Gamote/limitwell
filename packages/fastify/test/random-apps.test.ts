@@ -1,6 +1,6 @@
 import { concurrency, failures, rate } from "limitwell";
 import { expect, it } from "vitest";
-import { beforeHandler, fastifyLimits } from "../src/index.ts";
+import { beforeHandler, fastifyLimiter } from "../src/index.ts";
 import { moveTimeByHand, pass, SECOND, settle } from "./moved-time.ts";
 import { play } from "./random-app.ts";
 import { randomFrom } from "./random-from.ts";
@@ -32,13 +32,13 @@ async function compare(plan: Plan, connection: Connection): Promise<readonly str
     open: concurrency(1000),
     signIns: failures(ATTEMPTS, { days: 1 }),
   });
-  const protect = fastifyLimits(limits, { failed: (_request, reply) => reply.statusCode === 401 });
+  const limiter = fastifyLimiter(limits, { failed: (_request, reply) => reply.statusCode === 401 });
   const open = plan.isLate ? beforeHandler(byAddress) : byAddress;
   const without = await play(plan, connection);
   const second = watchLimits({ open: concurrency(1000) }).limits;
   const limited = await play(plan, connection, async (app) => {
-    await app.register(protect, { calls: byAddress, open, signIns: byAddress });
-    if (plan.hasTwoLimiters) await app.register(fastifyLimits(second), { open });
+    await app.register(limiter, { calls: byAddress, open, signIns: byAddress });
+    if (plan.hasTwoLimiters) await app.register(fastifyLimiter(second), { open });
   });
   const openOf = async ({ inspect }: Pick<typeof second, "inspect">) =>
     1000 - ((await inspect({ open: me })).open?.left ?? 0);
@@ -108,7 +108,7 @@ function isWrong(plan: Plan, events: readonly string[]): boolean {
   );
 }
 
-/** The plugin never meets such a request. It reports it when somebody still waits for the answer. */
+/** The limiter never meets such a request. It reports it when somebody still waits for the answer. */
 function isRefusedAboveUs({ above }: Plan, events: readonly string[]): boolean {
   return above?.at === "onRequest" && events.includes("above refuses");
 }

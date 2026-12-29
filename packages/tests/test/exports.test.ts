@@ -50,11 +50,11 @@ it.each([
       "readOptions",
     ],
   },
-  { name: "@limitwell/express", exported: express, names: ["HeaderStyle", "expressLimits"] },
+  { name: "@limitwell/express", exported: express, names: ["HeaderStyle", "expressLimiter"] },
   {
     name: "@limitwell/fastify",
     exported: fastify,
-    names: ["HeaderStyle", "beforeHandler", "fastifyLimits"],
+    names: ["HeaderStyle", "beforeHandler", "fastifyLimiter"],
   },
   { name: "@limitwell/metrics-prometheus", exported: prometheus, names: ["prometheus"] },
   { name: "@limitwell/store-redis", exported: redis, names: ["redis"] },

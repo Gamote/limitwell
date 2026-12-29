@@ -61,7 +61,7 @@ If you are new to Limitwell, read these three in order:
 - [Settings](reference/settings.md): everything that you write once, where your app starts
 - [Calls](reference/calls.md): everything that you call for a request
 - [Notices](reference/notices.md): what Limitwell writes to your log, and what to do about it
-- [Metrics](reference/metrics.md), the [Fastify plugin](reference/fastify.md), the [Express package](reference/express.md) and the [Redis store](reference/redis.md)
+- [Metrics](reference/metrics.md), the [Fastify package](reference/fastify.md), the [Express package](reference/express.md) and the [Redis store](reference/redis.md)
 
 If you know the name of a function, look it up in [the list of all functions](reference/README.md).
 

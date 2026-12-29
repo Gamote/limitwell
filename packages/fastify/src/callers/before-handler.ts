@@ -2,7 +2,7 @@ import { markBeforeHandler } from "@limitwell/http";
 import type { FastifyRequest } from "fastify";
 
 /**
- * Marks a function that reads the body, or needs a hook that runs after this plugin's, such as the sign-in of a route.
+ * Marks a function that reads the body, or needs a hook that runs after this limiter's, such as the sign-in of a route.
  * Its limit is asked right before the handler. When you forget it and a caller has another name by then, that is
  * reported. The body has no type here, so cast it inside: `(request.body as { email: string }).email`.
  *

@@ -137,7 +137,7 @@ export interface Adapter {
   checkCost(cost: Readonly<Record<string, unknown>>): void;
   /**
    * The options that the app itself wrote for the package, by their names. Throws a `LimitError` for one that isn't
-   * among the `names`. `where` begins its sentence, such as "fastifyLimits()".
+   * among the `names`. `where` begins its sentence, such as "fastifyLimiter()".
    */
   readOptions<Name extends string>(
     options: unknown,

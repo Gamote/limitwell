@@ -7,7 +7,7 @@ pnpm add limitwell @limitwell/fastify fastify
 ```
 
 ```ts
-import { fastifyLimits } from "@limitwell/fastify";
+import { fastifyLimiter } from "@limitwell/fastify";
 import Fastify from "fastify";
 import { addressKey, defineLimits, rate } from "limitwell";
 
@@ -16,8 +16,8 @@ const limits = defineLimits({
 });
 
 const app = Fastify();
-const protect = fastifyLimits(limits);
-await app.register(protect, { perVisitor: (request) => addressKey(request.ip) });
+const limiter = fastifyLimiter(limits);
+await app.register(limiter, { perVisitor: (request) => addressKey(request.ip) });
 
 app.get("/", () => "hello");
 

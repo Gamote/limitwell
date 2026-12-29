@@ -83,7 +83,7 @@ Something that you declared does nothing.
 | The message says that                         | What to do                                                                                 |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | No route has this limit, and nobody checks it | Use it, or remove it                                                                       |
-| The plugin didn't see your routes             | Register it [above them, with `await`](../frameworks/fastify.md#the-order-of-your-plugins) |
+| The limiter didn't see your routes            | Register it [above them, with `await`](../frameworks/fastify.md#the-order-of-your-plugins) |
 | `refuse` didn't send its answer               | Send it there, such as with `reply.send(…)` or `res.send(…)`                               |
 | No limit of a route counts its cost           | Add a limit that [`counts`](settings.md#counts) this unit, or leave the `cost` out         |
 
@@ -122,7 +122,7 @@ This notice comes after some visitors, and not with the first. Limitwell looks o
 
 On Fastify, a request had one caller when it arrived and another one before the handler. So you count by address, although your user is known later.
 
-Register the plugin [below the hook that finds the user](../frameworks/fastify.md#signed-in-users), or use [`beforeHandler()`](fastify.md#beforehandler).
+Register the limiter [below the hook that finds the user](../frameworks/fastify.md#signed-in-users), or use [`beforeHandler()`](fastify.md#beforehandler).
 
 ### `CALLER_UNCLEAR` <a name="caller-unclear"></a>
 
@@ -165,7 +165,7 @@ A request costs more than its limit can ever hold, so it can never pass. Raise t
 
 A hook of your Fastify app refused an attempt before its limit on failures was checked. So anyone can guess there forever.
 
-Register the plugin above that hook, or put the check of the password or the key [inside `limits.run()`](../guides/identify-callers.md#api-keys).
+Register the limiter above that hook, or put the check of the password or the key [inside `limits.run()`](../guides/identify-callers.md#api-keys).
 
 ### `FAILURE_NOT_SEEN` <a name="failure-not-seen"></a>
 
@@ -182,7 +182,7 @@ const check = await limits.run({ signIns: email }, () => checkPassword(email, pa
 At a route of Fastify or [Express](express.md#failed), `failed` looks at what the route sends:
 
 ```js
-const protect = fastifyLimits(limits, {
+const limiter = fastifyLimiter(limits, {
   failed: (request, reply) => reply.statusCode === 401,
 });
 ```
@@ -201,12 +201,12 @@ Find out why it didn't end. If your work can take that long, raise `longestWork`
 
 Limitwell couldn't see when the work behind a route ended, mostly because its caller had left. So it gave the place back, at the latest 30 seconds after the caller had left and your handler had returned. The work may still be running, and then more runs at once than your limit allows. An attempt whose caller has left counts as failed instead.
 
-| The message says that                 | What to do                                                                           |
-| ------------------------------------- | ------------------------------------------------------------------------------------ |
-| The route was added before the plugin | Register the plugin above the route                                                  |
-| The answer was a stream               | [Stop the stream with the signal](../frameworks/fastify.md#slow-work)                |
-| Nobody could see the end              | Write the handler `async`, or return a promise that ends with the work               |
-| Nobody answered, on Express           | [End the answer](../frameworks/express.md#slow-work) when the signal stops your work |
+| The message says that                  | What to do                                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------------------ |
+| The route was added before the limiter | Register the limiter above the route                                                 |
+| The answer was a stream                | [Stop the stream with the signal](../frameworks/fastify.md#slow-work)                |
+| Nobody could see the end               | Write the handler `async`, or return a promise that ends with the work               |
+| Nobody answered, on Express            | [End the answer](../frameworks/express.md#slow-work) when the signal stops your work |
 
 If your handler writes into a stream, end it when the signal tells you to. Behind `@fastify/compress`, the `close` of the request or of the stream comes too late, and Limitwell gives the place back only after 30 seconds.
 

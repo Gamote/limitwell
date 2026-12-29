@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { concurrency, everyone, failures, rate } from "limitwell";
 import { expect, it } from "vitest";
-import { beforeHandler, fastifyLimits } from "../src/index.ts";
+import { beforeHandler, fastifyLimiter } from "../src/index.ts";
 import { moveTimeByHand, pass, SECOND, settle, until } from "./moved-time.ts";
 import { byAddress, describeEachFastify, me, watchLimits } from "./test-app.ts";
 import { Work } from "./work.ts";
@@ -28,16 +28,16 @@ describeEachFastify(
   ({ fastify }) => {
     async function openSignIn(perAddress = failures(20, quarter)) {
       const { limits } = watchLimits({ perAddress, perAccount: failures(5, quarter) });
-      const protect = fastifyLimits(limits, { failed });
+      const limiter = fastifyLimiter(limits, { failed });
       const app = fastify();
-      await app.register(protect);
+      await app.register(limiter);
       const perAccount = beforeHandler((request) => readSignIn(request).email);
       const ask = async (email: string, password: string) => {
         const payload = { email, password };
         return (await app.inject({ method: "POST", url: "/", payload })).statusCode;
       };
       const left = async () => (await limits.inspect({ perAddress: me })).perAddress?.left;
-      return { app, ask, left, mark: protect.route({ perAddress: byAddress, perAccount }) };
+      return { app, ask, left, mark: limiter.route({ perAddress: byAddress, perAccount }) };
     }
 
     it("lets others behind the same address in while guesses wait at one account", async () => {
@@ -126,17 +126,17 @@ describeEachFastify(
     async function openChat(atOnce = concurrency(2)) {
       const tokens = rate(40_000, { minutes: 1 }, { counts: "tokens" });
       const { limits } = watchLimits({ tokens, atOnce });
-      const protect = fastifyLimits(limits);
+      const limiter = fastifyLimiter(limits);
       const app = fastify();
-      await app.register(protect);
+      await app.register(limiter);
       const work = new Work();
       const cost = { tokens: 4000 };
       app.post(
         "/",
-        protect.route({ tokens: byAddress, atOnce: byAddress }, { cost }),
+        limiter.route({ tokens: byAddress, atOnce: byAddress }, { cost }),
         async (request) => {
           await work.run();
-          protect.held(request)?.setCost({ tokens: 500 });
+          limiter.held(request)?.setCost({ tokens: 500 });
           return "answer";
         },
       );
@@ -150,15 +150,15 @@ describeEachFastify(
       const tokens = rate(40_000, { minutes: 1 }, { counts: "tokens" });
       const [perCaller, perHour] = [rate(5, { minutes: 1 }), rate(50, { hours: 1 })];
       const { limits } = watchLimits({ perCaller, perHour, tokens });
-      const protect = fastifyLimits(limits);
+      const limiter = fastifyLimiter(limits);
       const app = fastify();
-      await app.register(protect, { perCaller: byAddress, perHour: byAddress });
+      await app.register(limiter, { perCaller: byAddress, perHour: byAddress });
       const bodies: unknown[] = [];
       const cost = ({ body }: FastifyRequest) => {
         bodies.push(body);
         return { tokens: 4000 };
       };
-      const mark = protect.route({ tokens: beforeHandler(byAddress) }, { cost });
+      const mark = limiter.route({ tokens: beforeHandler(byAddress) }, { cost });
       app.post("/", mark, async () => "answer");
       await app.inject({ method: "POST", url: "/", payload: { text: "hello" } });
       expect(bodies).toEqual([{ text: "hello" }]);
@@ -204,9 +204,9 @@ describeEachFastify(
         open: concurrency(2, waits(30)),
         perUser: rate(2, { seconds: 1 }, waits(30)),
       });
-      const protect = fastifyLimits(limits);
+      const limiter = fastifyLimiter(limits);
       const app = fastify();
-      await app.register(protect);
+      await app.register(limiter);
       let now = 0;
       let most = 0;
       app.addHook("onRequest", async () => {
@@ -218,7 +218,7 @@ describeEachFastify(
       });
       app.get(
         "/",
-        protect.route({ open: () => everyone, perUser: beforeHandler(byAddress) }),
+        limiter.route({ open: () => everyone, perUser: beforeHandler(byAddress) }),
         async () => {
           await sleep(30);
           return "x";
@@ -238,15 +238,15 @@ describeEachFastify(
     it("lets only so many requests of that user wait there", async () => {
       const perUser = rate(100, { minutes: 1 });
       const { limits } = watchLimits({ perUser, model: concurrency(1, waits(10, 1)) });
-      const protect = fastifyLimits(limits);
+      const limiter = fastifyLimiter(limits);
       const app = fastify();
-      await app.register(protect);
+      await app.register(limiter);
       const who = {
         perUser: ({ headers }: FastifyRequest) => String(headers["x-user"]),
         model: beforeHandler(() => everyone),
       };
       const work = new Work();
-      app.post("/", protect.route(who), work.run);
+      app.post("/", limiter.route(who), work.run);
       const ask = async (user: string) =>
         (await app.inject({ method: "POST", url: "/", headers: { "x-user": user } })).statusCode;
       const first = ask("cy");
@@ -281,11 +281,11 @@ describeEachFastify(
           perUser: rate(100, minute),
           model: concurrency(1, { overLimit }),
         });
-        const protect = fastifyLimits(limits);
+        const limiter = fastifyLimiter(limits);
         const app = fastify();
-        await app.register(protect, { perAddress: byAddress });
+        await app.register(limiter, { perAddress: byAddress });
         const perUser = ({ headers }: FastifyRequest) => String(headers["x-user"]);
-        app.post("/", protect.route({ perUser, model }), () => sleep(100));
+        app.post("/", limiter.route({ perUser, model }), () => sleep(100));
         const ask = async (user: string, remoteAddress: string) => {
           const about = { headers: { "x-user": user }, remoteAddress };
           return (await app.inject({ method: "POST", url: "/", ...about })).statusCode;

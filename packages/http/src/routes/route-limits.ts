@@ -77,7 +77,7 @@ export class RouteLimits {
     const named: Callers = Object.assign({}, ...own.map(({ callers }) => callers));
     this.#costs = own.map(({ cost }) => cost).filter((cost) => cost !== undefined);
     const costIsLate = this.#costs.some(isAskedBeforeHandler);
-    const callers = own.some(({ isNone }) => isNone) ? {} : { ...scope, ...named };
+    const callers = own.some(({ isSkipped }) => isSkipped) ? {} : { ...scope, ...named };
     this.all = Object.entries(callers).flatMap(([name, nameCaller]) => {
       const kind = kinds.get(name);
       const unit = readUnit(name);

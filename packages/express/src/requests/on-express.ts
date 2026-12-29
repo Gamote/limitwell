@@ -10,7 +10,7 @@ const advice: Advice = {
   describeUnseenEnd: ({ isOfStream }) =>
     isOfStream
       ? STREAM_BROKE_OFF
-      : "its caller left, and nobody answered, so its place went 30 seconds later. Hand on the error when `protect.held(req).signal` stops the work, or end the answer: `res.end()`",
+      : "its caller left, and nobody answered, so its place went 30 seconds later. Hand on the error when `limiter.held(req).signal` stops the work, or end the answer: `res.end()`",
 };
 
 /** What the shared part leaves to Express. It gets the requests and responses back that Express has given out. */

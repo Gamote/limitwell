@@ -9,17 +9,17 @@ pnpm add limitwell @limitwell/express express
 It works with Express 5, and with Express 4 from 4.17 on, on Node 22.13 or later.
 
 ```ts
-import { expressLimits } from "@limitwell/express";
+import { expressLimiter } from "@limitwell/express";
 import express from "express";
 import { addressKey, defineLimits, rate } from "limitwell";
 
 const limits = defineLimits({
   perVisitor: rate(100, { minutes: 1 }),
 });
-const protect = expressLimits(limits);
+const limiter = expressLimiter(limits);
 
 const app = express();
-app.use(protect({ perVisitor: (req) => addressKey(req.ip) }));
+app.use(limiter({ perVisitor: (req) => addressKey(req.ip) }));
 
 app.get("/", (req, res) => {
   res.send("hello");

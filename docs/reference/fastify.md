@@ -1,25 +1,25 @@
-# Fastify plugin
+# Fastify package
 
 Everything in [`@limitwell/fastify`](https://www.npmjs.com/package/@limitwell/fastify), by name. [The page about Fastify](../frameworks/fastify.md) shows how to use it.
 
-## `fastifyLimits()`
+## `fastifyLimiter()`
 
 ```js
-fastifyLimits(limits, options?);
+fastifyLimiter(limits, options?);
 ```
 
-Turns your limits into a Fastify plugin.
+Makes a limiter out of your limits. The limiter is a Fastify plugin, and stands in front of your routes.
 
 ```ts
-import { fastifyLimits } from "@limitwell/fastify";
+import { fastifyLimiter } from "@limitwell/fastify";
 import Fastify from "fastify";
 import { addressKey, defineLimits, rate } from "limitwell";
 
 const limits = defineLimits({ perVisitor: rate(100, { minutes: 1 }) });
-const protect = fastifyLimits(limits, { headers: true });
+const limiter = fastifyLimiter(limits, { headers: true });
 
 const app = Fastify();
-await app.register(protect, { perVisitor: (request) => addressKey(request.ip) });
+await app.register(limiter, { perVisitor: (request) => addressKey(request.ip) });
 ```
 
 | Argument  | Type   | What it is                                                |
@@ -34,7 +34,7 @@ await app.register(protect, { perVisitor: (request) => addressKey(request.ip) })
 | [`headers`](#headers) | `boolean`, `HeaderStyle` or `HeaderStyle[]`          | `false`                        | Tells callers with every answer how much they have left        |
 | `problemDetails`      | `boolean`                                            | `false`                        | Writes a refusal in the standard format for errors, RFC 9457   |
 
-Returns a plugin. When you register it, you name a caller for each limit that holds on every route. For single routes it has [`protect.route()`](#protectroute), [`protect.none`](#protectnone) and [`protect.held()`](#protectheld).
+Returns the limiter. When you register it, you name a caller for each limit that holds on every route. For single routes it has [`limiter.route()`](#limiterroute), [`limiter.skip`](#limiterskip) and [`limiter.held()`](#limiterheld).
 
 A refused caller gets a [status that fits the reason](calls.md#reasons), a sentence, and a `Retry-After` header if the time is known:
 
@@ -52,20 +52,20 @@ A refused caller gets a [status that fits the reason](calls.md#reasons), a sente
 
 If you limit failures here, an attempt whose body takes longer than a second gives its place back, so that slow senders don't keep others out. It asks again when the body is there, and is refused if too many wait by then.
 
-Put such a limit on the route itself, with [`protect.route()`](#protectroute). With one for all routes, an attempt is free if its caller leaves and your handler throws because of that. Check the password before you send your answer, since `failed` judges the one that went out.
+Put such a limit on the route itself, with [`limiter.route()`](#limiterroute). With one for all routes, an attempt is free if its caller leaves and your handler throws because of that. Check the password before you send your answer, since `failed` judges the one that went out.
 
 ### `refuse`
 
 Your function gets the refusal, with [the fields of a refused `take()`](calls.md#limitstake). Set `Retry-After` yourself. Only the [`headers`](#headers) that you switched on are added to what you send:
 
 <!-- ts
-import { fastifyLimits } from "@limitwell/fastify";
+import { fastifyLimiter } from "@limitwell/fastify";
 import { defineLimits, rate, Reason } from "limitwell";
-export { protect };
+export { limiter };
 const limits = defineLimits({ perVisitor: rate(100, { minutes: 1 }) });
 -->
 ```ts
-const protect = fastifyLimits(limits, {
+const limiter = fastifyLimiter(limits, {
   refuse(refused, request, reply) {
     if (refused.reason !== Reason.OVER_LIMIT) return;
     if (refused.retryAfterSeconds) reply.header("retry-after", refused.retryAfterSeconds);
@@ -94,37 +94,37 @@ For another value than `true`, import `HeaderStyle`. A list sends both:
 
 <!-- ts
 import { defineLimits, rate } from "limitwell";
-export { protect };
+export { limiter };
 const limits = defineLimits({ perVisitor: rate(100, { minutes: 1 }) });
 -->
 ```ts
-import { fastifyLimits, HeaderStyle } from "@limitwell/fastify";
+import { fastifyLimiter, HeaderStyle } from "@limitwell/fastify";
 
-const protect = fastifyLimits(limits, {
+const limiter = fastifyLimiter(limits, {
   headers: [HeaderStyle.X_RATELIMIT, HeaderStyle.DRAFT_12],
 });
 ```
 
-## `protect.route()`
+## `limiter.route()`
 
 ```js
-protect.route(who, options?);
+limiter.route(who, options?);
 ```
 
 Adds limits to one route.
 
 ```ts
-import { fastifyLimits } from "@limitwell/fastify";
+import { fastifyLimiter } from "@limitwell/fastify";
 import Fastify from "fastify";
 import { addressKey, defineLimits, rate } from "limitwell";
 
 const limits = defineLimits({ invites: rate(20, { hours: 1 }) });
-const protect = fastifyLimits(limits);
+const limiter = fastifyLimiter(limits);
 
 const app = Fastify();
-await app.register(protect);
+await app.register(limiter);
 
-const invites = protect.route({ invites: (request) => addressKey(request.ip) });
+const invites = limiter.route({ invites: (request) => addressKey(request.ip) });
 app.post("/invite", invites, () => "invited");
 ```
 
@@ -142,39 +142,39 @@ Returns the options for the route. Spread them to add your own: `{ ...invites, s
 
 If a function returns nothing, such as `undefined`, the request counts by its address, and your log says [`CALLER_MISSING`](notices.md#caller-missing).
 
-The limits of the plugin hold on the route too. To leave one out, name it with a function that returns [`skip`](settings.md#everyone-and-skip).
+The limits that you registered for all routes hold on this one too. To leave one out, name it with a function that returns [`skip`](settings.md#everyone-and-skip).
 
-Name at least one limit, or you get a [`LimitError`](notices.md#mistakes-at-the-start) when your app starts. Leave `who` empty only to give an option to the limits of the plugin: `protect.route({}, { cost: { tokens: 500 } })`.
+Name at least one limit, or you get a [`LimitError`](notices.md#mistakes-at-the-start) when your app starts. Leave `who` empty only to give an option to the limits for all routes: `limiter.route({}, { cost: { tokens: 500 } })`.
 
 `runWhenCallerLeft` can't bring back a body. If nobody has begun to read it when the caller leaves, it is lost, and the handler doesn't run. So let hooks that take time run at `preHandler`, after the body is there.
 
 A handler that runs after its caller has left can also get half of a body, over HTTP/2 when the request had no `content-length`. So check that the body is whole before you act on it. Checking the signature of a webhook does that.
 
-## `protect.none`
+## `limiter.skip`
 
-The options for a route that is never limited, such as a health check: `app.get("/health", protect.none, …)`. The route has to stand below the plugin. Above it your app doesn't start, and the error says what to move.
+The options for a route that is never limited, such as a health check: `app.get("/health", limiter.skip, …)`. The route has to stand below the limiter. Above it your app doesn't start, and the error says what to move.
 
-## `protect.held()`
+## `limiter.held()`
 
 ```js
-protect.held(request);
+limiter.held(request);
 ```
 
 Gives you what a request holds, in its handler.
 
 ```ts
-import { fastifyLimits } from "@limitwell/fastify";
+import { fastifyLimiter } from "@limitwell/fastify";
 import Fastify from "fastify";
 import { addressKey, concurrency, defineLimits } from "limitwell";
 
 const limits = defineLimits({ exports: concurrency(2) });
-const protect = fastifyLimits(limits);
+const limiter = fastifyLimiter(limits);
 
 const app = Fastify();
-await app.register(protect, { exports: (request) => addressKey(request.ip) });
+await app.register(limiter, { exports: (request) => addressKey(request.ip) });
 
 app.get("/export", async (request) => {
-  const signal = protect.held(request)?.signal;
+  const signal = limiter.held(request)?.signal;
   return { willStop: signal !== undefined };
 });
 ```
@@ -185,7 +185,7 @@ app.get("/export", async (request) => {
 
 Returns [what you hold](calls.md#what-you-hold), without `end`. It's `undefined` on a route without limits.
 
-If you write the answer yourself on [`reply.raw`](https://fastify.dev/docs/latest/Reference/Reply/#raw), call `protect.held()` before you begin. If you call it only after such an answer has broken off, its `signal` says that the caller has left, even if they haven't.
+If you write the answer yourself on [`reply.raw`](https://fastify.dev/docs/latest/Reference/Reply/#raw), call `limiter.held()` before you begin. If you call it only after such an answer has broken off, its `signal` says that the caller has left, even if they haven't.
 
 ## `beforeHandler()`
 
@@ -196,19 +196,19 @@ beforeHandler(fn);
 Checks a limit right before the handler, because its caller comes from the body or from a later hook.
 
 ```ts
-import { beforeHandler, fastifyLimits } from "@limitwell/fastify";
+import { beforeHandler, fastifyLimiter } from "@limitwell/fastify";
 import Fastify from "fastify";
 import { defineLimits, rate } from "limitwell";
 
 const limits = defineLimits({ perReader: rate(3, { hours: 1 }) });
-const protect = fastifyLimits(limits);
+const limiter = fastifyLimiter(limits);
 
 const app = Fastify();
-await app.register(protect);
+await app.register(limiter);
 
 const reader = beforeHandler((request) => (request.body as { email: string }).email);
 
-app.post("/newsletter", protect.route({ perReader: reader }), () => "sent");
+app.post("/newsletter", limiter.route({ perReader: reader }), () => "sent");
 ```
 
 | Argument | Type             | What it is                          |

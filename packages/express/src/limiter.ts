@@ -22,14 +22,14 @@ export type Middleware = (
 ) => void;
 
 /** Makes the middleware that limits what stands below it. */
-export interface Protect<L extends LimitMap> {
+export interface ExpressLimiter<L extends LimitMap> {
   /**
-   * Limits everything below it in `app.use(protect({ perUser }))`, and one route in
-   * `app.get("/export", protect({ exports }), handler)`. When a request meets the same limit more than once, it counts
+   * Limits everything below it in `app.use(limiter({ perUser }))`, and one route in
+   * `app.get("/export", limiter({ exports }), handler)`. When a request meets the same limit more than once, it counts
    * once for the same caller, and a `cost` of the later one comes on top.
    */
   <Who extends WhoPerRequest<L>>(
-    who: CheckRoute<L, Who, "protect"> & Who,
+    who: CheckRoute<L, Who, "limiter"> & Who,
     options?: RouteOptions<L>,
   ): Middleware;
   /**
