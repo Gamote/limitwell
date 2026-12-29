@@ -111,7 +111,7 @@ export type FailedOption<Failures extends boolean, Value> = Failures extends tru
        * first is `undefined`, so `(right) => !right` counts that as a failure, and `(right) => right === false` doesn't.
        * When it didn't, the second is `undefined`. Asked once, when the work has ended. Answers at once, not with a promise.
        */
-      failed: (value: Value | undefined, error: unknown) => boolean;
+      failed: (value: NoInfer<Value> | undefined, error: unknown) => boolean;
     }
   : { failed?: undefined };
 

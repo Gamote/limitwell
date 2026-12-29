@@ -145,6 +145,12 @@ void limits.run({ signIns: "42" }, async () => ({ user: "ada" }), {
 });
 // @ts-expect-error 'found' is possibly 'undefined'
 void limits.run({ signIns: "42" }, async () => ({ user: "" }), { failed: (found) => !found.user });
+// Work that answers `undefined` for a failure keeps the type of what it finds.
+declare const findUser: () => Promise<{ id: string } | undefined>;
+const signedIn = await limits.run({ signIns: "42" }, () => findUser(), {
+  failed: (user) => user === undefined,
+});
+if (signedIn.ok) expectTypeOf(signedIn.value).toEqualTypeOf<{ id: string } | undefined>();
 // @ts-expect-error Expected 3 arguments, but got 2
 void limits.run({ signIns: "42" }, async () => true);
 
