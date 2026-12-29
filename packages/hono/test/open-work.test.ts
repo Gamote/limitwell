@@ -106,6 +106,19 @@ describeEachHono("open work with $version", ({ Hono }) => {
     expect(codes()).toEqual([]);
   });
 
+  it("gives its place back after an answer that nobody can send any more", async () => {
+    const { limits } = watchLimits({ open: concurrency(1), perVisitor: rate(9, minute) });
+    const app = new Hono();
+    const who = { open: () => "ada", perVisitor: () => "ada" };
+    app.get("/", honoLimiter(limits, { headers: true })(who), async () => {
+      const read = await fetch("data:,used");
+      await read.text();
+      return read;
+    });
+    expect((await app.request("/")).bodyUsed).toBe(true);
+    expect((await limits.inspect({ open: "ada" })).open?.left).toBe(1);
+  });
+
   it.each<{ way: string; send: Send; body: string }>([
     { way: "a web stream", send: (c, work) => c.body(twoPieces(work)), body: "ab" },
     {

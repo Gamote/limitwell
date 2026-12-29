@@ -1,5 +1,5 @@
 import type { ServerResponse } from "node:http";
-import { allShown, RequestField, WebExchange } from "@limitwell/http";
+import { allShown, isSpent, RequestField, WebExchange } from "@limitwell/http";
 import type { Context } from "hono";
 
 const allExchanges = new RequestField<HonoExchange>("limitwell.exchange");
@@ -58,8 +58,10 @@ export class HonoExchange extends WebExchange {
 
   #writeHeaders(): void {
     const c = this.#context;
-    for (const [name, value] of this.#headers)
-      if (!c.finalized || !trySet(c.res.headers, name, value)) c.header(name, value);
+    for (const [name, value] of this.#headers) {
+      if (c.finalized && (trySet(c.res.headers, name, value) || isSpent(c.res))) continue;
+      c.header(name, value);
+    }
   }
 }
 
