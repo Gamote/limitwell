@@ -93,14 +93,31 @@ describeEachWay("who is counted, on $way with $version", ({ fastify, rate }) => 
     expect(codes()).toEqual(says);
   });
 
-  it("is reported also when the app counts by the address as Fastify has it", async () => {
-    const { limits, codes } = watchLimits({ perCaller: rate(5, minute) });
-    const app = fastify();
-    await app.register(fastifyLimiter(limits), { perCaller: (request) => request.ip });
-    app.get("/", ok);
-    const headers = { "x-forwarded-for": "1.2.3.4" };
-    await app.inject({ url: "/", remoteAddress: PROXY, headers });
-    expect(codes()).toEqual(["PROXY_NOT_TRUSTED"]);
+  it.each<{ how: string; nameCaller: (ip: string) => string; says: readonly string[] }>([
+    { how: "as Fastify has it", nameCaller: (ip) => ip, says: reported },
+    { how: "by its /64", nameCaller: (ip) => addressKey(ip), says: reported },
+    {
+      how: "by its /56, as at a login",
+      nameCaller: (ip) => addressKey(ip, { ipv6Prefix: 56 }),
+      says: reported,
+    },
+    {
+      how: "alone",
+      nameCaller: (ip) => addressKey(ip, { ipv6Prefix: 128 }),
+      says: reported,
+    },
+    { how: "by the /56 of another one", nameCaller: () => "ip:2001:db8:9:0:0:0:0:0/56", says: [] },
+    { how: "never, and a user is called ip:ada/999", nameCaller: () => "ip:ada/999", says: [] },
+  ])("is reported when the app counts it $how", async ({ nameCaller, says }) => {
+    for (const remoteAddress of [PROXY, "2001:db8:1:2::9"]) {
+      const { limits, codes } = watchLimits({ perCaller: rate(5, minute) });
+      const app = fastify();
+      await app.register(fastifyLimiter(limits), { perCaller: ({ ip }) => nameCaller(ip) });
+      app.get("/", ok);
+      const headers = { "x-forwarded-for": "1.2.3.4" };
+      expect((await app.inject({ url: "/", remoteAddress, headers })).statusCode).toBe(200);
+      expect(codes()).toEqual(says);
+    }
   });
 
   it("is reported behind a proxy that nobody trusts, also when only the address is left", async () => {

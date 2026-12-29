@@ -12,6 +12,13 @@ export function mayBeAddress(who: unknown): boolean {
   return id.startsWith("ip:") || addressKey(id) !== NO_ADDRESS;
 }
 
+/** Is this caller the address, by however many bits of IPv6 the app counts? */
+export function isAddress(who: unknown, address: string | undefined): boolean {
+  const id = readId(who);
+  const bits = Number(/^ip:.+\/(\d+)$/.exec(String(id))?.[1]);
+  return id === addressKey(address, { ipv6Prefix: bits >= 1 && bits <= 128 ? bits : undefined });
+}
+
 /** What a framework says about the address that it has for a request. */
 export interface AddressSource {
   /** One for each app, which is told only once that it trusts everybody. */

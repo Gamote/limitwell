@@ -3,6 +3,7 @@ import { type Allowed, addressKey, type Held, Reason, type Refused } from "limit
 import type { ForHeaders } from "limitwell/adapter";
 import { isSameCaller } from "../callers/same-caller.js";
 import {
+  isAddress,
   mayBeAddress,
   NO_ADDRESS,
   reportUnreadable,
@@ -233,7 +234,10 @@ export class LimitedRequest<Followed extends Exchange = Exchange> implements Sur
     // Many apps pass on the address as it is.
     const plain = framework.readAddress(request);
     const isByAddress = (one: unknown) =>
-      isSameCaller(one, address) || isSameCaller(one, undefined) || isSameCaller(one, plain);
+      isSameCaller(one, address) ||
+      isSameCaller(one, undefined) ||
+      isSameCaller(one, plain) ||
+      isAddress(one, plain);
     if (named.some(isByAddress))
       watchAddress(adapter, address, framework.readAddressSource(request));
     else if (named.some((one) => isSameCaller(one, NO_ADDRESS))) reportUnreadable(adapter);
