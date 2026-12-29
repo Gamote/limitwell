@@ -113,7 +113,7 @@ export class OpenWork {
     const mayBeStopped = exchange.isForAttempts && !exchange.runsWhenCallerLeft;
     if (exchange.wasStopped && mayBeStopped) return true;
     const { handler, isGivenUp } = this.#end;
-    if (!exchange.callerLeft || handler === undefined) return false;
+    if (!exchange.callerLeft || handler === undefined || !exchange.isSilenceFailure) return false;
     if (isGivenUp && !exchange.isWorkedOut) return true;
     if (exchange.isAnswered || exchange.isUpgrade) return false;
     return handler.hasThrown || handler.mayGoOn || (exchange.isTakenOver && mayBeStopped);

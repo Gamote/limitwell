@@ -5,5 +5,6 @@ import type { LimitMap, Refused } from "limitwell";
 export type ExpressOptions<L extends LimitMap> = LimiterOptions<
   L,
   (req: Request, res: Response) => boolean,
-  (refused: Refused<keyof L & string>, req: Request, res: Response) => void | Promise<void>
+  // `res.send()` and its like give something back, which many write in one line.
+  (refused: Refused<keyof L & string>, req: Request, res: Response) => unknown
 >;

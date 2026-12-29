@@ -2,17 +2,18 @@ import {
   checkOptions,
   findAdapter,
   findUnusedLimits,
-  joinHeld,
   type Limiter,
   makeEmptyError,
   readMark,
+  refuseSameNames,
 } from "@limitwell/http";
 import type { Request } from "express";
 import { type HasFailures, LimitError, type LimitMap, type Limits } from "limitwell";
 import type { Adapter } from "limitwell/adapter";
 import type { ExpressOptions } from "./options.js";
 import type { Protect } from "./protect.js";
-import { limitRequests, listPassed } from "./requests/middleware.js";
+import { describeHeld } from "./requests/held.js";
+import { limitRequests } from "./requests/middleware.js";
 import { onExpress } from "./requests/on-express.js";
 
 /**
@@ -38,6 +39,7 @@ export function expressLimits<const L extends LimitMap>(
 
 function createProtect(adapter: Adapter, given: unknown) {
   const options = checkOptions(adapter, given, "expressLimits", onExpress.advice);
+  if (options.showsEveryLimit) refuseSameNames([adapter]);
   const limiter: Limiter = { adapter, options, framework: onExpress };
   const unused = findUnusedLimits(adapter);
   unused.tellLater();
@@ -54,8 +56,5 @@ function createProtect(adapter: Adapter, given: unknown) {
     return limitRequests(limiter, mark);
   }
 
-  const held = (req: Request) =>
-    joinHeld(listPassed(req, adapter).flatMap((limited) => limited.describeHeld() ?? []));
-
-  return Object.assign(protect, { held });
+  return Object.assign(protect, { held: (req: Request) => describeHeld(req, adapter) });
 }

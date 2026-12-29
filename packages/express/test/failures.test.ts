@@ -1,4 +1,5 @@
-import type { Request, Response } from "express";
+import { once } from "node:events";
+import type { ErrorRequestHandler, Request, RequestHandler, Response } from "express";
 import { failures, rate } from "limitwell";
 import { afterEach, expect, it, vi } from "vitest";
 import { expressLimits } from "../src/index.ts";
@@ -18,6 +19,8 @@ import {
 afterEach(() => {
   vi.useRealTimers();
 });
+
+type Answering = (res: Response, next: (error: unknown) => void, reason: unknown) => unknown;
 
 const failed = (_req: Request, res: Response) => res.statusCode === 401;
 const login = (password: string) => ({ method: "POST", body: JSON.stringify({ password }) });
@@ -61,34 +64,58 @@ describeEachExpress("failed attempts with $version", ({ express }) => {
     expect(work.begun).toBe(2);
   });
 
-  it.each<{ after: string; answer: (res: Response, next: (error: unknown) => void) => unknown }>([
-    { after: "an error", answer: (_res, next) => next(new Error("The caller left")) },
+  it.each<{ after: string; answer: Answering; onError?: ErrorRequestHandler }>([
+    {
+      after: "an error, and the app says 500",
+      answer: (_res, next) => next(new Error("The caller left")),
+      onError: (_error, _req, res, _next) => void res.status(500).end(),
+    },
+    {
+      after: "the reason of its signal, and Express answers",
+      answer: (_res, next, reason) => next(reason),
+    },
+    {
+      after: "the reason of its signal, and the app says what is written on it",
+      answer: (_res, next, reason) => next(reason),
+      onError: (error, _req, res, _next) => void res.status(error.statusCode).end(),
+    },
+    {
+      after: "an error, and the app says 400",
+      answer: (_res, next) => next(new Error("The caller left")),
+      onError: (_error, _req, res, _next) => void res.status(400).json({ message: "stopped" }),
+    },
+    { after: "an end without an answer", answer: (res) => res.end() },
+    { after: "an end that only calls back", answer: (res) => res.end(() => {}) },
     { after: "no answer at all", answer: () => undefined },
-  ])("count for a caller who leaves before it is known, with $after", async ({ answer }) => {
-    stopTime();
-    const { protect, left, codes } = limitLogins();
-    const work = new Work();
-    const app = express();
-    app.post("/login", protect({ logins: byAddress }), (_req, res, next) => {
-      void work.run().then(() => answer(res, next));
-    });
-    app.use((_error: Error, _req: Request, res: Response, _next: unknown) => {
-      res.status(500).end();
-    });
-    const listening = await Listening.start(app);
-    let isGone = false;
-    listening.server.on("connection", (socket) => socket.once("close", () => (isGone = true)));
-    const { leave } = listening.begin("/login", { method: "POST" });
-    await until(() => work.begun === 1);
-    leave();
-    await until(() => isGone);
-    work.end();
-    await settle();
-    await vi.advanceTimersByTimeAsync(30_000);
-    await settle();
-    expect(await left()).toBe(1);
-    expect(codes()).toEqual(answer.length === 0 ? ["WORK_END_NOT_SEEN"] : []);
-  });
+  ])(
+    "count for a caller who leaves before it is known, with $after",
+    async ({ answer, onError }) => {
+      stopTime();
+      const { protect, left, codes } = limitLogins();
+      const work = new Work();
+      const app = express();
+      // Express writes an error that nobody handles into the log, except in a test.
+      app.set("env", "test");
+      app.post("/login", protect({ logins: byAddress }), (req, res, next) => {
+        const signal = protect.held(req)?.signal;
+        void work.run().then(() => answer(res, next, signal?.reason));
+      });
+      if (onError !== undefined) app.use(onError);
+      const listening = await Listening.start(app);
+      let isGone = false;
+      listening.server.on("connection", (socket) => socket.once("close", () => (isGone = true)));
+      const { leave } = listening.begin("/login", { method: "POST" });
+      await until(() => work.begun === 1);
+      leave();
+      await until(() => isGone);
+      work.end();
+      await settle();
+      await vi.advanceTimersByTimeAsync(30_000);
+      await settle();
+      expect(await left()).toBe(1);
+      expect(codes()).toEqual(answer.length === 0 ? ["WORK_END_NOT_SEEN"] : []);
+    },
+  );
 
   it("count for a caller who leaves also where the limit stands in front of all routes and at the sign-in", async () => {
     const { protect, left } = limitLogins();
@@ -113,53 +140,87 @@ describeEachExpress("failed attempts with $version", ({ express }) => {
     expect(await left()).toBe(1);
   });
 
-  it("don't count for a caller who leaves, when the answer was a good one", async () => {
+  it.each<{ how: string; answer: Answering }>([
+    { how: "with a body", answer: (res) => res.send("welcome") },
+    { how: "with 204", answer: (res) => res.status(204).end() },
+    { how: "with another page", answer: (res) => res.redirect("/home") },
+  ])(
+    "don't count for a caller who leaves, when the answer was a good one, $how",
+    async ({ answer }) => {
+      const { protect, left } = limitLogins();
+      const work = new Work();
+      let answered = 0;
+      const app = express();
+      app.post("/login", protect({ logins: byAddress }), (_req, res, next) => {
+        void work.run().then(() => {
+          answer(res, next, undefined);
+          answered += 1;
+        });
+      });
+      const listening = await Listening.start(app);
+      let isGone = false;
+      listening.server.on("connection", (socket) => socket.once("close", () => (isGone = true)));
+      const { leave } = listening.begin("/login", { method: "POST" });
+      await until(() => work.begun === 1);
+      leave();
+      await until(() => isGone);
+      work.end();
+      await until(() => answered === 1);
+      await settle();
+      expect(await left()).toBe(2);
+    },
+  );
+
+  it("don't count when a caller leaves in the middle of an answer that was seen, whatever its status", async () => {
     const { protect, left } = limitLogins();
-    const work = new Work();
-    let answered = 0;
     const app = express();
     app.post("/login", protect({ logins: byAddress }), (_req, res) => {
-      void work.run().then(() => {
-        res.send("welcome");
-        answered += 1;
-      });
+      res.status(400).write("Send an email");
+      res.once("close", () => res.end());
     });
     const listening = await Listening.start(app);
-    let isGone = false;
-    listening.server.on("connection", (socket) => socket.once("close", () => (isGone = true)));
-    const { leave } = listening.begin("/login", { method: "POST" });
-    await until(() => work.begun === 1);
+    const { sent, leave } = listening.begin("/login", { method: "POST" });
+    await once(sent, "response");
+    expect(await left()).toBe(1);
     leave();
-    await until(() => isGone);
-    work.end();
-    await until(() => answered === 1);
-    await settle();
-    expect(await left()).toBe(2);
+    await until(async () => (await left()) === 2);
   });
 
-  it("in front of all routes count by their status alone, not for a page that nobody waited for", async () => {
-    const { protect, left } = limitLogins();
-    const work = new Work();
-    const app = express();
-    app.use(protect({ logins: byAddress }));
-    app.get("/search", (_req, _res, next) => {
-      void work.run().then(() => next(new Error("The caller left")));
-    });
-    app.post("/login", (_req, res) => res.status(401).end());
-    app.use((_error: Error, _req: Request, res: Response, _next: unknown) => {
-      res.status(500).end();
-    });
-    const listening = await Listening.start(app);
-    let isGone = false;
-    listening.server.on("connection", (socket) => socket.once("close", () => (isGone = true)));
-    const { leave } = listening.begin("/search");
-    await until(() => work.begun === 1);
-    leave();
-    await until(() => isGone);
-    work.end();
-    await until(async () => (await left()) === 2);
-    expect(await listening.askTimes(3, "/login", { method: "POST" })).toEqual([401, 401, 429]);
-  });
+  it.each<{ what: string; route: (work: Work) => RequestHandler }>([
+    {
+      what: "an error",
+      route: (work) => (_req, _res, next) => {
+        void work.run().then(() => next(new Error("The caller left")));
+      },
+    },
+    { what: "no answer at all", route: (work) => () => void work.run() },
+  ])(
+    "in front of all routes count by their status alone, not for a page that nobody waited for, with $what",
+    async ({ route }) => {
+      stopTime();
+      const { protect, left } = limitLogins();
+      const work = new Work();
+      const app = express();
+      app.use(protect({ logins: byAddress }));
+      app.get("/search", route(work));
+      app.post("/login", (_req, res) => res.status(401).end());
+      app.use((_error: Error, _req: Request, res: Response, _next: unknown) => {
+        res.status(500).end();
+      });
+      const listening = await Listening.start(app);
+      let isGone = false;
+      listening.server.on("connection", (socket) => socket.once("close", () => (isGone = true)));
+      const { leave } = listening.begin("/search");
+      await until(() => work.begun === 1);
+      leave();
+      await until(() => isGone);
+      work.end();
+      await settle();
+      await vi.advanceTimersByTimeAsync(30_000);
+      await until(async () => (await left()) === 2);
+      expect(await listening.askTimes(3, "/login", { method: "POST" })).toEqual([401, 401, 429]);
+    },
+  );
 
   it("don't count for what another limit has refused, or a body that can't be read", async () => {
     const { limits } = watchLimits({ logins: failures(2, minute), all: rate(2, minute) });

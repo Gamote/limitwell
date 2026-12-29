@@ -25,18 +25,19 @@ A route with a limit of its own has the general one too. To leave that out, writ
 
 From [`express-rate-limit`](https://github.com/express-rate-limit/express-rate-limit), for the [package for Express](../frameworks/express.md):
 
-| You have                           | You write                                                                                                       |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `windowMs: 60_000, limit: 100`     | `rate(100, { minutes: 1 })`                                                                                     |
-| `keyGenerator`                     | The function that names the caller, such as `(req) => addressKey(req.ip)`                                       |
-| `limit` as a function              | [A function](offer-plans.md#a-number-for-each-customer). Load the number first                                  |
-| `skip`                             | [`skip`](../limits/several-limits.md#leave-someone-out) as the caller                                           |
-| `skipSuccessfulRequests: true`     | [`failures`](../limits/failures.md) at the route, with [`failed`](../reference/express.md#failed)               |
-| `handler`, `message`, `statusCode` | [`refuse`](../reference/express.md#refuse)                                                                      |
-| `legacyHeaders`, `standardHeaders` | [`headers`](../reference/fastify.md#headers), which are off by default                                          |
-| `req.rateLimit`                    | [`protect.held(req)`](../reference/express.md#protectheld)                                                      |
-| `store`                            | [A store](../stores/README.md)                                                                                  |
-| `passOnStoreError: true`           | [`whenStoreDown: StoreDown.ALLOW`](../reference/settings.md#whenstoredown). By default each server counts alone |
+| You have                           | You write                                                                                                                                                                                     |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `windowMs: 60_000, limit: 100`     | `rate(100, { minutes: 1 })`                                                                                                                                                                   |
+| `keyGenerator`                     | The function that names the caller, such as `(req) => addressKey(req.ip)`                                                                                                                     |
+| `limit` as a function              | [A function](offer-plans.md#a-number-for-each-customer). Load the number first                                                                                                                |
+| `skip`                             | [`skip`](../limits/several-limits.md#leave-someone-out) as the caller                                                                                                                         |
+| `skipSuccessfulRequests: true`     | [`failures`](../limits/failures.md) at the route that checks a code, with [`failed`](../reference/express.md#failed): `(req, res) => res.statusCode >= 400`. No header says how many are left |
+| `handler`, `message`, `statusCode` | [`refuse`](../reference/express.md#refuse)                                                                                                                                                    |
+| `legacyHeaders`, on by default     | [`headers: true`](../reference/express.md#headers). `X-RateLimit-Reset` is then a number of seconds from now, and no time of day                                                              |
+| `standardHeaders`                  | [`headers: HeaderStyle.DRAFT_12`](../reference/express.md#headers), which looks different from drafts 6 to 8                                                                                  |
+| `req.rateLimit`                    | [`protect.held(req)`](../reference/express.md#protectheld)                                                                                                                                    |
+| `store`                            | [A store](../stores/README.md)                                                                                                                                                                |
+| `passOnStoreError: true`           | [`whenStoreDown: StoreDown.ALLOW`](../reference/settings.md#whenstoredown). By default each server counts alone                                                                               |
 
 From [`rate-limiter-flexible`](https://github.com/animir/node-rate-limiter-flexible):
 

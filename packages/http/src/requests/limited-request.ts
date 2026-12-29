@@ -210,8 +210,10 @@ export class LimitedRequest implements Surroundings, Origin {
   #watchAddress(who: NamedCallers["who"]): void {
     const { address, limiter, request } = this;
     const { adapter, framework } = limiter;
+    // Many apps pass on the address as it is.
+    const plain = framework.readAddress(request);
     const isByAddress = (one: unknown) =>
-      isSameCaller(one, address) || isSameCaller(one, undefined);
+      isSameCaller(one, address) || isSameCaller(one, undefined) || isSameCaller(one, plain);
     if (!Object.values(who).some(isByAddress)) return;
     const source = framework.readAddressSource(request);
     watchAddress(adapter, address, { source, setting: framework.proxySetting });

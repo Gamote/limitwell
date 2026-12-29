@@ -14,7 +14,8 @@ export class ShownLimits {
   readonly #reply: object;
   /** The part that is left at the rate which is shown. */
   #part = Number.POSITIVE_INFINITY;
-  readonly #policies: Policy[] = [];
+  /** By the name as the header knows it, which doesn't tell large letters from small ones. */
+  readonly #policies = new Map<string, Policy>();
 
   constructor(framework: Framework, reply: object) {
     this.#framework = framework;
@@ -37,10 +38,11 @@ export class ShownLimits {
 
   /** Shows every rate and quota that was asked so far. Beside a refusal only the one that refused says what is left. */
   showEveryLimit(answer: Allowed<string> | Refused, asked: readonly Policy[]): void {
-    this.#policies.push(...asked);
-    this.#show(DRAFT_12_HEADERS.ALLOWED, describeAllowed(this.#policies) || undefined);
+    for (const policy of asked) this.#addPolicy(policy);
+    const all = [...this.#policies.values()];
+    this.#show(DRAFT_12_HEADERS.ALLOWED, describeAllowed(all) || undefined);
     const left = answer.ok
-      ? describeLeft(this.#policies)
+      ? describeLeft(all)
       : describeLeft(
           asked.filter(({ name }) => name === answer.limit),
           answer,
@@ -50,8 +52,15 @@ export class ShownLimits {
 
   /** A client that sees how little is left might not follow a redirect. The draft asks servers for this. */
   hideFromRedirect(status: number): void {
-    if (this.#policies.length === 0 || status < 300 || status > 399) return;
+    if (this.#policies.size === 0 || status < 300 || status > 399) return;
     for (const header of Object.values(DRAFT_12_HEADERS)) this.#show(header);
+  }
+
+  /** A header names each limit once. When it has counted two callers of a request, the one with less left matters. */
+  #addPolicy(policy: Policy): void {
+    const name = policy.name.toLowerCase();
+    const known = this.#policies.get(name)?.left ?? Number.POSITIVE_INFINITY;
+    if ((policy.left ?? Number.POSITIVE_INFINITY) <= known) this.#policies.set(name, policy);
   }
 
   #show(header: string, value?: string | number): void {

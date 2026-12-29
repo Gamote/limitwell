@@ -1,9 +1,9 @@
-import { writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { readFileSync } from "node:fs";
+import { ServerResponse } from "node:http";
+import { connect } from "node:net";
 import { PassThrough, pipeline, Readable } from "node:stream";
 import type { Request, Response } from "express";
-import { concurrency, rate } from "limitwell";
+import { concurrency, failures, rate } from "limitwell";
 import { afterEach, expect, it, vi } from "vitest";
 import { expressLimits } from "../src/index.ts";
 import {
@@ -89,13 +89,44 @@ describeEachExpress("open work with $version", ({ express }) => {
 
   it("has its place while a file is sent", async () => {
     const { protect, left, codes } = limitOpen();
-    const file = path.join(tmpdir(), `limitwell-express-${process.pid}.txt`);
-    writeFileSync(file, "x".repeat(1_000_000));
+    const file = import.meta.filename;
     const app = express();
     app.get("/", protect({ open: byAddress }), (_req, res) => res.sendFile(file));
     const listening = await Listening.start(app);
-    expect((await listening.ask("/")).body).toHaveLength(1_000_000);
+    expect((await listening.ask("/")).body).toBe(readFileSync(file, "utf8"));
     await until(async () => (await left()) === 1);
+    expect(codes()).toEqual([]);
+  });
+
+  it("of a WebSocket ends with its connection, and is no failed attempt", async () => {
+    const { limits, codes } = watchLimits({ open: concurrency(1), logins: failures(1, minute) });
+    const protect = expressLimits(limits, { failed: (_req, res) => res.statusCode === 401 });
+    let opened = 0;
+    const app = express();
+    app.use(protect({ open: byAddress, logins: byAddress }));
+    app.get("/chat", protect({ logins: byAddress }), () => {
+      opened += 1;
+    });
+    const { server } = await Listening.start(app);
+    // As `express-ws` does it: the request goes through the app with an answer that leads nowhere.
+    server.on("upgrade", (req, socket) => {
+      socket.on("end", () => socket.end()).resume();
+      app(req as Request, new ServerResponse(req) as Response);
+    });
+    const left = async () => {
+      const { open, logins } = await limits.inspect({ open: me, logins: me });
+      return [open?.left, logins?.left];
+    };
+    for (let round = 1; round <= 3; round += 1) {
+      const socket = connect((server.address() as { port: number }).port, "127.0.0.1");
+      socket.write(
+        "GET /chat HTTP/1.1\r\nhost: a\r\nconnection: upgrade\r\nupgrade: websocket\r\n\r\n",
+      );
+      await until(() => opened === round);
+      expect(await left()).toEqual([0, 0]);
+      socket.destroy();
+      await until(async () => (await left()).every((one) => one === 1));
+    }
     expect(codes()).toEqual([]);
   });
 

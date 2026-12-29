@@ -14,7 +14,7 @@ const answer = await limits.take({ perUser: "ada" }, { cost: { credits: 25 } });
 if (answer.ok) console.log(`${answer.limits.perUser?.left} credits left`);
 ```
 
-`"credits"` is a word of your own. TypeScript now asks for the `cost` in every request.
+`"credits"` is a word of your own. TypeScript now asks for the `cost` in every `take`. In a package for a framework, a route without one costs 1, and [your log tells you](../reference/notices.md#cost-unusable).
 
 A cost is rounded up to a whole number, and a request costs at least 1. So count cents rather than euros.
 

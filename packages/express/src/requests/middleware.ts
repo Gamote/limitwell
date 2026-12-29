@@ -58,8 +58,7 @@ export function limitRequests(limiter: Limiter, mark: Mark) {
       app,
       isCounted: before && isCounted,
     });
-    if (options.showsEveryLimit && allShown.get(request) === undefined)
-      hideFromRedirects(request, response);
+    if (options.showsEveryLimit && !hasMetShown(before)) hideFromRedirects(request, response);
     // Nobody can tell when what runs below ends, so the request is over with its answer.
     const goOn = () => void limited.handle(() => void next());
     const mayGoOn = limited.arrive();
@@ -71,6 +70,12 @@ export function limitRequests(limiter: Limiter, mark: Mark) {
         if (may) goOn();
       }, next);
   };
+}
+
+/** Has a line above seen to redirects already? */
+function hasMetShown(passed: Passed | undefined): boolean {
+  if (passed === undefined) return false;
+  return passed.limited.limiter.options.showsEveryLimit || hasMetShown(passed.before);
 }
 
 /** A client that sees how little is left might not follow one. */

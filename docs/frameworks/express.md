@@ -68,7 +68,7 @@ app.use(
 );
 ```
 
-`skip` means that the limit isn't for this request.
+`skip` means that the limit isn't for this request. On a route that is only for signed-in users, write `req.user?.id ?? addressKey(req.ip)` instead, so that it stays limited if your login code is ever missing there.
 
 With [a number for each plan](../guides/offer-plans.md), one limit is enough. Visitors are a plan too:
 
@@ -154,6 +154,8 @@ The signal stops the work when the caller leaves. Then end the answer all the sa
 
 Express doesn't tell anyone when a route has ended, only when its answer is out. If a route answers first and goes on working, its place is free too early. Count such work by itself, with [`limits.run()`](../reference/calls.md#limitsrun).
 
+A request that [waits](../limits/waiting.md) at its route keeps the places that it got further up in your app. So if one limit on slow work waits, name all of them in one `protect`.
+
 ## Downloads
 
 `res.sendFile` and `res.download` keep the place until the file is through. Send a stream of your own with [`pipeline`](https://nodejs.org/api/stream.html#streampipelinesource-transforms-destination-callback):
@@ -175,6 +177,8 @@ app.get("/rows", protect({ exports: byAddress }), (req, res) => {
   pipeline(readRows(), res, () => {}); // also closes the stream when the caller leaves
 });
 ```
+
+If your route waits for something before that, look first whether the caller is still there: `if (res.destroyed) return res.end();`.
 
 If you write the stream yourself, make it with [`Readable.from`](https://nodejs.org/api/stream.html#streamreadablefromiterable-options). With `readRows().pipe(res)`, or a stream that other code writes into, nobody can see that the work has stopped. Then the place stays taken for 30 seconds after the caller has left.
 
@@ -219,7 +223,7 @@ const app = express();
 app.set("trust proxy", "10.0.0.5"); // the address of your proxy
 ```
 
-If the proxy runs on the same machine, write `"loopback"`.
+If the proxy runs on the same machine, write `"loopback"`. nginx passes on whatever a visitor sends, [unless you add a line](../guides/identify-callers.md#ip-addresses).
 
 With `true`, visitors can make up their address, unless [your host replaces the header](../reference/notices.md#framework-trusts-every-proxy). A number does the same as soon as someone reaches your app around the proxy. Behind a CDN or several proxies, [Hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right one.
 

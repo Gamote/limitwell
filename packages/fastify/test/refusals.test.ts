@@ -306,6 +306,12 @@ describeEachWay("a refusal, on $way with $version", (version) => {
       expect(await app.inject("/")).toMatchObject({ statusCode: 500, body: "no template" });
       expect(calls).toEqual({ handler: 0, send: 1, errors: 1 });
     });
+
+    it("lets nobody through when it rejects without an error", async () => {
+      const { app, calls } = await useUp({ refuse: () => Promise.reject() });
+      expect((await app.inject("/")).statusCode).toBe(500);
+      expect(calls.handler).toBe(0);
+    });
   });
 
   it("isn't written by the app for a caller who left while it waited for room", async () => {

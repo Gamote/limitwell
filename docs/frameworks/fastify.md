@@ -74,7 +74,7 @@ await app.register(fastifyLimits(limits), {
 });
 ```
 
-`skip` means that the limit isn't for this request.
+`skip` means that the limit isn't for this request. On a route that is only for signed-in users, write `request.user?.id ?? addressKey(request.ip)` instead, so that it stays limited if your login code is ever missing there.
 
 With [a number for each plan](../guides/offer-plans.md), one limit is enough. Visitors are a plan too:
 

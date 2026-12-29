@@ -121,3 +121,5 @@ expressLimits(withoutFailures, {
     res.status(429).send("no");
   },
 });
+expressLimits(withoutFailures, { refuse: (_refused, _req, res) => res.status(429).send("no") });
+expressLimits(withoutFailures, { refuse: async (_refused, _req, res) => res.sendStatus(429) });

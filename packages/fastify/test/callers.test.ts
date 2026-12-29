@@ -93,6 +93,16 @@ describeEachWay("who is counted, on $way with $version", ({ fastify, rate }) => 
     expect(codes()).toEqual(says);
   });
 
+  it("is reported also when the app counts by the address as Fastify has it", async () => {
+    const { limits, codes } = watchLimits({ perCaller: rate(5, minute) });
+    const app = fastify();
+    await app.register(fastifyLimits(limits), { perCaller: (request) => request.ip });
+    app.get("/", ok);
+    const headers = { "x-forwarded-for": "1.2.3.4" };
+    await app.inject({ url: "/", remoteAddress: PROXY, headers });
+    expect(codes()).toEqual(["PROXY_NOT_TRUSTED"]);
+  });
+
   it("is reported behind a proxy that nobody trusts, also when only the address is left", async () => {
     const { limits, codes } = watchLimits({ perUser: rate(5, minute) });
     const app = fastify();

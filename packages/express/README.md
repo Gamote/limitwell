@@ -6,6 +6,8 @@ Limit how much each user of your Express app can do, with [Limitwell](https://gi
 pnpm add limitwell @limitwell/express express
 ```
 
+It works with Express 5, and with Express 4 from 4.17 on, on Node 22.13 or later.
+
 ```ts
 import { expressLimits } from "@limitwell/express";
 import express from "express";

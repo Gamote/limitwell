@@ -105,7 +105,7 @@ export class Listening {
     // Whoever leaves gets none.
     answer.catch(() => undefined);
     sent.end(body);
-    return { answer, leave: () => void sent.destroy() };
+    return { sent, answer, leave: () => void sent.destroy() };
   }
 
   ask(path: string, asking?: Asking): Promise<Answer> {

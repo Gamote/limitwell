@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { concurrency, everyone, failures, rate, skip } from "limitwell";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { expressLimits, HeaderStyle } from "../src/index.ts";
 import {
   byAddress,
@@ -9,7 +9,9 @@ import {
   me,
   minute,
   ok,
+  settle,
   stopTime,
+  until,
   watchLimits,
 } from "./test-app.ts";
 
@@ -105,9 +107,63 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
     const { ask } = bind(await Listening.start(app));
     const { status } = await ask("/ask", { method: "POST", body: '{"length":500}' });
     expect(status).toBe(200);
-    // Both hold a cost, and the real one replaces each of them.
-    expect((await limits.inspect({ tokens: me })).tokens?.left).toBe(1000 - 80);
+    await until(async () => (await limits.inspect({ tokens: me })).tokens?.left === 1000 - 40);
     expect(notices).toEqual([]);
+  });
+
+  it.each([
+    { where: "the later line has more limits", first: ["ofUser"], second: ["ofUser", "ofTeam"] },
+    { where: "the first line has more limits", first: ["ofUser", "ofTeam"], second: ["ofUser"] },
+    { where: "a line counts something else", first: ["requests"], second: ["ofUser", "ofTeam"] },
+    { where: "the lines share none", first: ["ofUser"], second: ["ofTeam"] },
+  ] as const)(
+    "take the real cost once from each limit, where $where",
+    async ({ first, second }) => {
+      const tokens = rate(1000, minute, { counts: "tokens" });
+      const { limits, notices } = watchLimits({
+        ofUser: tokens,
+        ofTeam: tokens,
+        requests: rate(9, minute),
+      });
+      const protect = expressLimits(limits);
+      const name = (names: readonly ("ofUser" | "ofTeam" | "requests")[]) =>
+        Object.fromEntries(names.map((one) => [one, byAddress]));
+      const cost = { tokens: 5 };
+      const app = express();
+      app.use(first[0] === "requests" ? protect(name(first)) : protect(name(first), { cost }));
+      app.get("/", protect(name(second), { cost }), (req, res) => {
+        protect.held(req)?.setCost({ tokens: 40 });
+        res.send("ok");
+      });
+      const { ask } = bind(await Listening.start(app));
+      await ask("/");
+      const left = async () => {
+        const { ofUser, ofTeam } = await limits.inspect({ ofUser: me, ofTeam: me });
+        return [ofUser?.left, ofTeam?.left];
+      };
+      await until(async () => (await left()).every((one) => one === 1000 - 40));
+      expect(notices).toEqual([]);
+    },
+  );
+
+  it("take the real cost from each caller that one limit has counted", async () => {
+    const { limits, codes } = watchLimits({ tokens: rate(1000, minute, { counts: "tokens" }) });
+    const protect = expressLimits(limits);
+    const cost = { tokens: 5 };
+    const app = express();
+    app.use(protect({ tokens: byAddress }, { cost }));
+    app.get("/", protect({ tokens: () => "ada" }, { cost }), (req, res) => {
+      const held = protect.held(req);
+      held?.setCost({ tokens: 40 });
+      held?.setCost({ tokenz: 1 } as never);
+      held?.setCost(null as never);
+      res.send("ok");
+    });
+    const { ask } = bind(await Listening.start(app));
+    await ask("/");
+    for (const tokens of [me, "ada"])
+      await until(async () => (await limits.inspect({ tokens })).tokens?.left === 1000 - 40);
+    expect(new Set(codes())).toEqual(new Set(["COST_UNUSABLE"]));
   });
 
   it("say where the body of a cost has to be read", async () => {
@@ -160,6 +216,37 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
     expect(moved.headers["ratelimit"]).toBeUndefined();
   });
 
+  it("name each limit once in the headers, with the caller who has less left", async () => {
+    const headers = HeaderStyle.DRAFT_12;
+    const { limits } = watchLimits({ all: rate(5, minute) });
+    const more = watchLimits({ ALL: rate(9, minute) });
+    const app = express();
+    const protect = expressLimits(limits, { headers });
+    app.use(protect({ all: () => "ada" }));
+    app.use(expressLimits(more.limits, { headers })({ ALL: byAddress }));
+    app.get("/", protect({ all: byAddress }), ok);
+    const { ask } = bind(await Listening.start(app));
+    await limits.take({ all: "ada" });
+    expect((await ask("/")).headers).toMatchObject({
+      ratelimit: expect.stringMatching(/^"all";a=3;w=\d+$/),
+      "ratelimit-policy": '"all";q=5;w=60',
+    });
+  });
+
+  it("say nothing in a redirect below others that show different headers", async () => {
+    const { limits } = watchLimits({ perCaller: rate(5, minute) });
+    const more = watchLimits({ perVisitor: rate(5, minute) });
+    const app = express();
+    app.use(expressLimits(limits, { headers: true })({ perCaller: byAddress }));
+    const headers = HeaderStyle.DRAFT_12;
+    app.use(expressLimits(more.limits, { headers })({ perVisitor: byAddress }));
+    app.get("/", (_req, res) => res.redirect("/home"));
+    const { ask } = bind(await Listening.start(app));
+    const answer = await ask("/");
+    expect(answer.headers["x-ratelimit-limit"]).toBe("5");
+    expect(answer.headers["ratelimit"]).toBeUndefined();
+  });
+
   it("add nothing to an answer that has begun already", async () => {
     const { limits, notices } = watchLimits({ perCaller: rate(1, minute) });
     const protect = expressLimits(limits, { headers: true });
@@ -200,6 +287,73 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
     expect(notices).toEqual([]);
   });
 
+  describe.each([
+    { when: "at once", size: rate(0, minute) },
+    { when: "after a question to the store", size: concurrency(0) },
+  ])("refused $when", ({ size }) => {
+    it.each<{ what: string; answer: (res: Response) => void; status: number; body: string }>([
+      {
+        what: "a page",
+        answer: (res) => res.status(420).render("test-app"),
+        status: 420,
+        body: "Later",
+      },
+      {
+        what: "a page that isn't there",
+        answer: (res) => res.status(420).render("nowhere"),
+        status: 500,
+        body: "Failed to lookup view",
+      },
+      {
+        what: "a file",
+        answer: (res) => res.status(420).sendFile(import.meta.filename),
+        status: 420,
+        body: "import",
+      },
+      {
+        what: "a file that isn't there",
+        answer: (res) => res.status(420).sendFile(`${import.meta.filename}.gone`),
+        status: 500,
+        body: "ENOENT",
+      },
+    ])("answer once, and with $what of the app", async ({ answer, status, body }) => {
+      const { limits, notices } = watchLimits({ perCaller: size });
+      const protect = expressLimits(limits, { refuse: (_refused, _req, res) => answer(res) });
+      const app = express();
+      app.engine("ts", (_file, _options, callback) => {
+        setImmediate(() => callback(null, "Later"));
+      });
+      app.set("views", import.meta.dirname);
+      app.set("view engine", "ts");
+      app.get("/", protect({ perCaller: byAddress }), ok);
+      app.use((error: Error, _req: Request, res: Response, _next: unknown) => {
+        res.status(500).send(error.message);
+      });
+      const { ask } = bind(await Listening.start(app));
+      const answered = await ask("/");
+      expect(answered.status).toBe(status);
+      expect(answered.body).toContain(body);
+      await settle();
+      expect(notices).toEqual([]);
+    });
+  });
+
+  it.each([undefined, null, "route", "router"])(
+    "never go on when `refuse` rejects with %s",
+    async (thrown) => {
+      const { limits } = watchLimits({ perCaller: rate(0, minute) });
+      const protect = expressLimits(limits, { refuse: () => Promise.reject(thrown) });
+      const ran: string[] = [];
+      const app = express();
+      app.set("env", "test");
+      app.get("/", protect({ perCaller: byAddress }), () => void ran.push("the handler"));
+      app.use(() => void ran.push("what stands below"));
+      const { ask } = bind(await Listening.start(app));
+      expect((await ask("/")).status).toBe(500);
+      expect(ran).toEqual([]);
+    },
+  );
+
   it("hand an error of `refuse` to the error handler of the app", async () => {
     const { limits } = watchLimits({ perCaller: rate(1, minute) });
     const protect = expressLimits(limits, {
@@ -233,6 +387,8 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
     const build = expressLimits as unknown as (...all: unknown[]) => unknown;
     expect(() => build(attempts)).toThrow("failed: (req, res) => res.statusCode === 401");
     expect(() => build({})).toThrow("expressLimits(defineLimits(");
+    const twins = watchLimits({ perUser: rate(1, minute), PERUSER: rate(1, minute) }).limits;
+    expect(() => build(twins, { headers: HeaderStyle.DRAFT_12 })).toThrow("Rename one of them");
     expect(notices).toEqual([]);
     call({ perCaller: byAddress }, { cost: { tokens: 5 } });
     expect(notices).toMatchObject([

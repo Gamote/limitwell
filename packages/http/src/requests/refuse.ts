@@ -13,7 +13,7 @@ export async function refuse(
   exchange.closeRefusedUpgrade();
   if (options.refuse !== undefined) {
     const hasAnswered = exchange.watchAnswers();
-    const given = await options.refuse(refused, request, reply);
+    const given = await askApp(() => options.refuse?.(refused, request, reply));
     if (hasAnswered() || exchange.isTakenOver) return;
     if (given !== undefined)
       adapter.notice({
@@ -31,6 +31,16 @@ export async function refuse(
         { statusCode: status, error: STATUS_CODES[status], message: sentence, ...about },
       ];
   framework.send(reply, { status, type, body: JSON.stringify(body) });
+}
+
+/** Given no error, or a word such as "route", some frameworks go on to a handler. */
+async function askApp(refuse: () => unknown): Promise<unknown> {
+  try {
+    return await refuse();
+  } catch (error) {
+    if (error instanceof Error) throw error;
+    throw new Error("`refuse` threw something that is no error", { cause: error });
+  }
 }
 
 function findRefusing(adapter: Adapter, limit: string | undefined) {

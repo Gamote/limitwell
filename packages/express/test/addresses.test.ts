@@ -84,6 +84,8 @@ describeEachExpress("the address of a caller with $version", ({ express }) => {
     const { said } = await askBehind(trust, headers);
     expect(said.map((one) => one.code)).toEqual([code]);
     for (const text of says) expect(said[0]?.message).toContain(text);
+    const plain = await askBehind(trust, headers, (req) => String(req.ip));
+    expect(plain.said).toEqual(said);
   });
 
   it("is of no interest to an app that counts somebody else, or finds it in another way", async () => {

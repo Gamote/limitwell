@@ -27,12 +27,12 @@ app.use(protect({ perVisitor: (req) => addressKey(req.ip) }));
 | `limits`  | object | What [`defineLimits()`](settings.md#definelimits) returns |
 | `options` | object | See below                                                 |
 
-| Option                          | Type                                           | Default                        | What it does                                                 |
-| ------------------------------- | ---------------------------------------------- | ------------------------------ | ------------------------------------------------------------ |
-| [`failed`](#failed)             | `(req, res) => boolean`                        | required if you limit failures | Says whether a request failed, after your route has answered |
-| [`refuse`](#refuse)             | `(refused, req, res) => void \| Promise<void>` | Limitwell's own answer         | Sends your own answer to a refused caller                    |
-| [`headers`](fastify.md#headers) | `boolean`, `HeaderStyle` or `HeaderStyle[]`    | `false`                        | Tells callers with every answer how much they have left      |
-| `problemDetails`                | `boolean`                                      | `false`                        | Writes a refusal in the standard format for errors, RFC 9457 |
+| Option                | Type                                        | Default                        | What it does                                                 |
+| --------------------- | ------------------------------------------- | ------------------------------ | ------------------------------------------------------------ |
+| [`failed`](#failed)   | `(req, res) => boolean`                     | required if you limit failures | Says whether a request failed, after your route has answered |
+| [`refuse`](#refuse)   | `(refused, req, res) => unknown`            | Limitwell's own answer         | Sends your own answer to a refused caller                    |
+| [`headers`](#headers) | `boolean`, `HeaderStyle` or `HeaderStyle[]` | `false`                        | Tells callers with every answer how much they have left      |
+| `problemDetails`      | `boolean`                                   | `false`                        | Writes a refusal in the standard format for errors, RFC 9457 |
 
 Returns [`protect()`](#protect), which makes a middleware out of the limits that you name.
 
@@ -70,11 +70,13 @@ app.post("/code", express.json(), protect({ codes: (req) => addressKey(req.ip) }
 });
 ```
 
-Put such a limit at the route, and not in front of all of them. There, an attempt whose caller leaves before you answer counts as failed, so that nobody can guess for free by leaving early. Check the code before you send your answer, since `failed` judges the one that went out.
+Put such a limit at the route, and not in front of all of them. If the caller of a route leaves early, the attempt counts as failed unless the route still answers with a success, so nobody can guess for free by leaving. An error or an empty `res.end()` is no success. Check the code before you send your answer, since `failed` judges the one that went out.
+
+One function serves all your limits. If your routes show a failure in different ways, look at `req` too.
 
 ### `refuse`
 
-Your function gets the refusal, with [the fields of a refused `take()`](calls.md#limitstake). Set `Retry-After` yourself. Only the [`headers`](fastify.md#headers) that you switched on are added to what you send:
+Your function gets the refusal, with [the fields of a refused `take()`](calls.md#limitstake). Set `Retry-After` yourself. Only the [`headers`](#headers) that you switched on are added to what you send:
 
 <!-- ts
 import { expressLimits } from "@limitwell/express";
@@ -92,7 +94,36 @@ const protect = expressLimits(limits, {
 });
 ```
 
-When your function sends nothing, Limitwell's own answer goes out. So this one leaves the rarer [reasons](calls.md#reasons) to Limitwell, such as a request that can never pass, which needs another status than 429. If it throws, the error goes to your error handler.
+When your function sends nothing, Limitwell's own answer goes out. So this one leaves the rarer [reasons](calls.md#reasons) to Limitwell, such as a request that can never pass, which needs another status than 429. `res.render` and `res.sendFile` count as an answer. If yours comes later in another way, return a promise, or Limitwell's own goes out first. If your function throws, the error goes to your error handler.
+
+### `headers`
+
+`true` sends `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`. For the coming standard, import `HeaderStyle`. A list sends both:
+
+<!-- ts
+import { defineLimits, rate } from "limitwell";
+export { protect };
+const limits = defineLimits({ perVisitor: rate(100, { minutes: 1 }) });
+-->
+```ts
+import { expressLimits, HeaderStyle } from "@limitwell/express";
+
+const protect = expressLimits(limits, {
+  headers: [HeaderStyle.X_RATELIMIT, HeaderStyle.DRAFT_12],
+});
+```
+
+The first answer then has these:
+
+```http
+X-RateLimit-Limit: 100
+X-RateLimit-Remaining: 99
+X-RateLimit-Reset: 60
+RateLimit-Policy: "perVisitor";q=100;w=60
+RateLimit: "perVisitor";a=99;w=60
+```
+
+[They work as on Fastify](fastify.md#headers), which also says what they leave out, such as failed attempts.
 
 ## `protect()`
 
@@ -128,7 +159,32 @@ app.post("/invite", protect({ invites: (req) => addressKey(req.ip) }), (req, res
 
 If a function returns nothing, such as `undefined`, the request counts by its address, and your log says [`CALLER_MISSING`](notices.md#caller-missing). To leave a limit out for some requests, return [`skip`](settings.md#everyone-and-skip).
 
-If a request meets the same limit more than once, it counts once for the same caller. A `cost` of a later line comes on top of the earlier one.
+If a request meets the same limit more than once, it counts once for the same caller. A `cost` of a later line comes on top of the earlier one, and `setCost` replaces both.
+
+Estimate a cost that you don't know yet, and correct it in the route:
+
+<!-- ts
+import { expressLimits } from "@limitwell/express";
+import express from "express";
+import { addressKey, defineLimits, rate } from "limitwell";
+const app = express();
+declare function askModel(question: string): Promise<{ text: string; tokens: number }>;
+-->
+```ts
+const limits = defineLimits({
+  tokens: rate(20_000, { minutes: 1 }, { counts: "tokens" }),
+});
+const protect = expressLimits(limits);
+
+const tokens = protect({ tokens: (req) => addressKey(req.ip) }, { cost: { tokens: 2_000 } });
+
+app.post("/ask", express.json(), tokens, async (req, res) => {
+  const { question }: { question?: unknown } = req.body ?? {};
+  const reply = await askModel(String(question));
+  protect.held(req)?.setCost({ tokens: reply.tokens });
+  res.send(reply.text);
+});
+```
 
 A `cost` that reads the body needs `express.json()` above it. If the caller of a webhook leaves before all of its body is there, `express.json()` ends the request, and your route doesn't run.
 

@@ -123,6 +123,16 @@ export class Exchange {
     return this.#wasStopped;
   }
 
+  /** The caller left, and no answer ever came. Does an attempt count as failed then? */
+  get isSilenceFailure(): boolean {
+    return true;
+  }
+
+  /** The status went out while the caller was still there. */
+  protected get isStatusSent(): boolean {
+    return this.#sentStatus !== undefined;
+  }
+
   /** The framework itself found something wrong with the request, such as broken JSON or a body that doesn't fit its schema. */
   get isRefusedByFramework(): boolean {
     return this.#isRefusedByFramework;
@@ -320,6 +330,9 @@ export class Exchange {
     this.watchSent(payload);
   }
 
+  /** The app ends the answer now, with the last piece of it or without one. */
+  protected beforeEnd(_piece: unknown): void {}
+
   /** The connection has closed, perhaps for the second time. */
   protected afterClose(): void {}
 
@@ -372,6 +385,7 @@ export class Exchange {
   #watchEnd(): void {
     const response = this.#response as unknown as Record<"end" | "destroy", RawMethod>;
     response.end = wrapMethod(response.end, (end) => (...all) => {
+      this.beforeEnd(all[0]);
       const given = end.apply(response, all);
       this.handOver();
       return given;

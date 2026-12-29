@@ -54,7 +54,7 @@ process.once("SIGTERM", async () => {
 
 Your platform has to wait longer than these 20 seconds before it ends the app by force. [`docker stop`](https://docs.docker.com/reference/cli/docker/container/stop/) waits for less, unless you tell it otherwise.
 
-Keep this order. `limits.close` knows only about the work of `run` and `hold`. Your server has to wait for all other requests itself.
+Keep this order. `limits.close` knows only about the work of `run` and `hold`, and about routes with a limit on slow work. Your server has to wait for all other requests itself. An answer that takes longer than the 20 seconds is broken off, so raise them if your work takes longer.
 
 `server` is Node's own server, which most frameworks return when they begin to listen. [Your framework's page](../README.md#frameworks) says so if it's different.
 
