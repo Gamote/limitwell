@@ -1,7 +1,5 @@
 # Contributing
 
-Limitwell is in development and has no release yet.
-
 ## Set up
 
 You need [Node](https://nodejs.org), in the version of `.nvmrc`, and [pnpm](https://pnpm.io). The tests also ask a real Redis or Valkey, which they start and stop themselves: `brew install redis` on macOS, `apt install redis-server` on Debian and Ubuntu. Without one, only the tests in `packages/store-redis/test/` fail.
@@ -60,5 +58,7 @@ A call that asks one plain `rate` over `memory()`, and nothing else, takes a sho
 ## Make a change
 
 Please keep a pull request to one thing, and add a test for it. For a bug, write the test first and see it fail.
+
+If your change affects a published package, run `pnpm change` and commit the file it writes. It asks which packages you changed and for a sentence about it, which ends up in their changelog. `packages/http` isn't published, so for a change there, name the packages for web frameworks.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), with the package as the scope: `fix(fastify): …`, or `core` for `packages/limitwell/`.
