@@ -32,8 +32,14 @@ const rolldown = path.join(root, "node_modules", "rolldown", "bin", "cli.mjs");
 const unnameable =
   "A type the app's declarations name is not exported by any package: export it from the src/index.ts of the package it belongs to.";
 
-/** What the examples use of Next.js and `pg`, which no package here needs. */
-const notInstalled = `declare module "next/headers" {
+/** The types that the examples need and no package here brings. */
+const notInstalled = `// The types of better-auth name these three, which come from a browser and from Bun.
+type HeadersInit = ConstructorParameters<typeof Headers>[0];
+type JsonWebKey = import("node:crypto").webcrypto.JsonWebKey;
+declare module "bun:sqlite" {
+  export class Database {}
+}
+declare module "next/headers" {
   export function headers(): Promise<Headers>;
 }
 declare module "pg" {

@@ -46,7 +46,7 @@ if (!answer.ok) console.log("Too many attempts. Try again later");
 else console.log(answer.value ? "Welcome" : "Wrong email or password");
 ```
 
-[Your framework's page](../README.md#frameworks) shows the route that calls `signIn`.
+[Your framework's page](../README.md#frameworks) shows the route that calls `signIn`. If better-auth checks your passwords, [put the limits around its sign-in](protect-sign-ins-with-better-auth.md).
 
 ## Why three limits
 

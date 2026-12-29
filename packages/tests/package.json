@@ -20,6 +20,7 @@
     "@types/koa": "catalog:",
     "@types/node": "catalog:",
     "@types/ws": "catalog:",
+    "better-auth": "catalog:",
     "bullmq": "catalog:",
     "fastify": "catalog:",
     "hono": "catalog:",

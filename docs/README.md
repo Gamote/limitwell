@@ -32,6 +32,7 @@ If you are new to Limitwell, read these three in order:
 ## Guides
 
 - [Protect a login](guides/protect-a-login.md): against guessed passwords, without locking people out
+- [Protect sign-ins with better-auth](guides/protect-sign-ins-with-better-auth.md): the same limits, around its own sign-in
 - [Recognize a known browser](guides/recognize-a-browser.md): so that nobody can lock an owner out
 - [Identify callers](guides/identify-callers.md): by user, API key or IP address, also behind a proxy
 - [Offer plans](guides/offer-plans.md): a different number for each

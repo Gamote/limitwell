@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, expect, it, vi } from "vitest";
@@ -37,6 +37,30 @@ const { letBackIn } = await load<{ letBackIn: (ip: string, email: string) => Pro
 await load("recognize-a-browser.md", "knownBrowser");
 const withBrowsers = await load<{ signIn: SignIn }>("recognize-a-browser.md", "signIn");
 
+symlinkSync(
+  path.resolve(import.meta.dirname, "../node_modules"),
+  path.join(folder, "node_modules"),
+);
+writeFileSync(
+  path.join(folder, "auth.ts"),
+  `import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+export const auth = betterAuth({
+  baseURL: "http://localhost",
+  secret: "a long random text, at least 32 characters",
+  database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
+  logger: { disabled: true },
+  emailAndPassword: {
+    enabled: true,
+    password: { hash: async (password) => password, verify: async (d) => d.password === d.hash },
+  },
+});`,
+);
+const betterAuth = await load<{ handler: (request: Request) => Promise<Response> }>(
+  "protect-sign-ins-with-better-auth.md",
+  "handler",
+);
+
 /** An address in one of the 256 networks of a home with IPv6. */
 const atHome = (network: number) => `2001:db8:1:${network}::1`;
 const nextHome = "2001:db8:1:100::1";
@@ -65,4 +89,29 @@ it("lets somebody back in from another network of their home", async () => {
   expect((await login.signIn(atHome(7), "eve@example.com", "right")).ok).toBe(false);
   await letBackIn(atHome(8), "eve@example.com");
   expect(await login.signIn(atHome(7), "eve@example.com", "right")).toMatchObject(isIn);
+});
+
+it("counts each password that better-auth looks at, and lets no other form in", async () => {
+  const send = async (way: string, body: string | URLSearchParams, ip = atHome(1)) => {
+    const headers = { "X-Forwarded-For": ip, Origin: "http://localhost" };
+    const type = typeof body === "string" ? { "Content-Type": "application/json" } : {};
+    const request = new Request(`http://localhost/api/auth/${way}`, {
+      method: "POST",
+      headers: { ...headers, ...type },
+      body,
+    });
+    return (await betterAuth.handler(request)).status;
+  };
+  const ada = { email: "ada@example.com", password: "the right one" };
+  const right = JSON.stringify(ada);
+  expect(await send("sign-up/email", JSON.stringify({ ...ada, name: "Ada" }))).toBe(200);
+
+  const guess = { ...ada, password: "a guess" };
+  expect(await send("sign-in/email", new URLSearchParams(guess))).toBe(400);
+  const guesses: number[] = [];
+  for (let network = 1; network <= 6; network++)
+    guesses.push(await send("sign-in/email", JSON.stringify(guess), atHome(network)));
+  expect(guesses).toEqual([401, 401, 401, 401, 401, 429]);
+  expect(await send("sign-in/email", right)).toBe(429);
+  expect(await send("sign-in/email", right, nextHome)).toBe(200);
 });
