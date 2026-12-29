@@ -373,7 +373,7 @@ console.log(addressKey("2001:db8:1:2:3:4:5:6")); // ip:2001:db8:1:2:0:0:0:0/64
 
 Returns a `string`. An IPv6 address counts by its network, because one caller has a great many addresses there. A home can have [many networks](../guides/identify-callers.md#users-and-visitors).
 
-Text that is no address always gives the same caller. So nobody gets around a limit by sending nonsense. Your log says so only on Fastify.
+Text that is no address always gives the same caller. So nobody gets around a limit by sending nonsense. Your log says so only with the packages for Fastify and Express.
 
 Throws a [`LimitError`](notices.md#mistakes-at-the-start) for an `ipv6Prefix` that can't work, and never for an address.
 

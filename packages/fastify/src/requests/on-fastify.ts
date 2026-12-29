@@ -6,6 +6,7 @@ const advice: Advice = {
   failed: (status) => `(request, reply) => reply.statusCode === ${status}`,
   refuse: '(refused, request, reply) => reply.code(429).send("Later")',
   send: "reply.send(...)",
+  bodyFirst: "write beforeHandler((request) => ...)",
   signInFirst: "Register the plugin after the sign-in, or write beforeHandler((request) => ...)",
   limitFirst:
     "Register the plugin before the hook that checks the password. A limit that needs its user is then marked with beforeHandler",

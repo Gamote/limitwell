@@ -86,6 +86,18 @@ const documented: Readonly<Record<string, Documented>> = {
       type: 'NonNullable<Parameters<Protect<{ a: RateLimit<string, "tokens"> }>["route"]>[1]>',
     },
   },
+  "expressLimits()": {
+    options: {
+      type: "ExpressOptions<{ a: FailureLimit }>",
+      call: "fromExpress.expressLimits(limits, options)",
+      settings: 'checkOptions(adapterOf(limits), options, "expressLimits", { failed: () => "" })',
+    },
+  },
+  "protect()": {
+    options: {
+      type: 'NonNullable<Parameters<ExpressProtect<{ a: RateLimit<string, "tokens"> }>>[1]>',
+    },
+  },
   "prometheus()": {
     options: { type: metricsOptions, call: "fromPrometheus.prometheus(new Registry(), options)" },
   },
@@ -234,9 +246,10 @@ export interface ReferencePackage {
   readonly declarations: Declarations;
 }
 
-/** The packages of the reference. `limits` and `protect` are what the first two return. */
+/** The packages of the reference. `limits` is what the core returns, and `protect` what each package for a framework does. */
 export interface ReferencePackages {
   readonly core: ReferencePackage;
+  readonly express: ReferencePackage;
   readonly fastify: ReferencePackage;
   readonly prometheus: ReferencePackage;
   readonly redis: ReferencePackage;
@@ -273,7 +286,7 @@ export function compareReference(
   for (const section of sections) {
     const { title, at, rows } = section;
     if (title.endsWith("()")) {
-      const declared = findDeclaration(title.slice(0, -2), packages);
+      const declared = findDeclaration(section, packages);
       if (declared === undefined)
         throw new DocumentationError(`${at}: no package has a function ${title}`);
       compareArguments(section, ...declared);
@@ -350,16 +363,23 @@ export function compareReference(
 
 /** The arguments of a function of any package, and the declarations that they come from. */
 function findDeclaration(
-  name: string,
-  { core, fastify, prometheus, redis }: ReferencePackages,
+  { title, at }: Section,
+  { core, express, fastify, prometheus, redis }: ReferencePackages,
 ): [readonly Argument[], Declarations] | undefined {
-  const [owner, method] = name.split(".");
+  const name = title.slice(0, -2);
+  const [owner, method = ""] = name.split(".");
+  const framework = at.includes("/express.md:") ? express : fastify;
   const places: [Declarations, string | undefined][] =
-    method === undefined
-      ? [core, fastify, prometheus, redis].map(({ declarations }) => [declarations, undefined])
-      : [owner === "limits" ? [core.declarations, "Limits"] : [fastify.declarations, "Protect"]];
+    owner === "limits"
+      ? [[core.declarations, "Limits"]]
+      : owner === "protect"
+        ? [[framework.declarations, "Protect"]]
+        : [core, express, fastify, prometheus, redis].map(({ declarations }) => [
+            declarations,
+            undefined,
+          ]);
   for (const [declarations, inside] of places) {
-    const declared = declarations.argumentsOf(method ?? name, inside);
+    const declared = declarations.argumentsOf(inside === undefined ? name : method, inside);
     if (declared !== undefined) return [declared, declarations];
   }
   return undefined;
@@ -425,7 +445,8 @@ const wordsIn = (section: Section, constant: string) => [
 ];
 
 function writeTypes(checks: readonly string[]): string {
-  return `import type { FastifyOptions, HeaderStyle, Protect } from "@limitwell/fastify";
+  return `import type { ExpressOptions, Protect as ExpressProtect } from "@limitwell/express";
+import type { FastifyOptions, HeaderStyle, Protect } from "@limitwell/fastify";
 import type {
   AddressKeyOptions, Allowed, Block, Burst, Decision, Done, Duration, FailureLimit, FailureOptions, HeldOpen,
   LimitDecision, LimitOptions, LimitState, LimitsOptions, MemoryOptions, Notice, NoticeCode, Observer, Outcome,
@@ -449,11 +470,12 @@ ${checks.join("\n")}
 }
 
 function writeValues(
-  { core, fastify, prometheus, redis }: ReferencePackages,
+  { core, express, fastify, prometheus, redis }: ReferencePackages,
   checks: readonly string[],
 ): string {
   return `import { inspect } from "node:util";
 import { Registry } from "@prometheus-io/client";
+import * as fromExpress from "${express.name}";
 import * as fromFastify from "${fastify.name}";
 import * as fromPrometheus from "${prometheus.name}";
 import * as fromCore from "${core.name}";
@@ -465,7 +487,7 @@ import { checkOptions } from "${fastify.folder}/parts/http/requests/options.js";
 
 const { addressKey, concurrency, defineLimits, Every, failures, memory, OverLimit, quota, rate, StoreDown } = fromCore;
 const { fastifyLimits } = fromFastify;
-const exported = { ...fromCore, ...fromFastify, ...fromPrometheus, ...fromRedis };
+const exported = { ...fromCore, ...fromExpress, ...fromFastify, ...fromPrometheus, ...fromRedis };
 const limits = defineLimits({ a: fromCore.rate(1, ${minute}) });
 // Which settings were left out doesn't matter here.
 const readSettings = (limit) => ({ ...readAll(limit, "a"), defaults: undefined });
@@ -515,7 +537,7 @@ function metrics(written) {
 function everything(titles, named) {
   const isFunction = (value) => typeof value === "function" && !/^class\\b/.test(String(value));
   const members = (owner, object) => Object.keys(object).filter((name) => isFunction(object[name])).map((name) => owner + "." + name);
-  const functions = [...Object.keys(exported).filter((name) => isFunction(exported[name])), ...members("limits", limits), ...members("protect", fastifyLimits(limits))];
+  const functions = [...Object.keys(exported).filter((name) => isFunction(exported[name])), ...members("limits", limits), ...members("protect", fastifyLimits(limits)), "protect", ...members("protect", fromExpress.expressLimits(limits))];
   for (const name of functions)
     if (!titles.includes(name + "()") && !titles.includes(name)) wrong.push("The reference has no entry for " + name + "()");
   for (const name of [...Object.keys(exported), ...functions])

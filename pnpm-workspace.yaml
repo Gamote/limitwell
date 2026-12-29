@@ -15,11 +15,18 @@ catalog:
   "@nestjs/platform-express": ^12.7.6
   "@prometheus-io/client": ^0.16.1
   "@types/express": ^5.0.6
+  # For apps that stay on Express 4, only for the tests of our types.
+  "@types/express-4": npm:@types/express@^4.17.21
   "@types/koa": ^3.0.6
   "@types/node": ^26.6.12
   "@types/ws": ^8.18.2
   better-auth: ^1.7.32
   bullmq: ^6.9.3
+  express: ^5.3.0
+  # Express 4 is supported until the end of 2027. The oldest that our package runs on has known security holes. Both
+  # are only for its tests, which run with each.
+  express-4: npm:express@^4.22.3
+  express-oldest: npm:express@4.17.0
   fastify: ^5.12.10
   # The oldest Fastify that our package runs on, only for its tests, which run with both. It has known
   # security holes. Nothing that we publish depends on it.

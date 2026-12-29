@@ -44,6 +44,11 @@ const FOLDERS = {
     "requests", // the hooks of Fastify, and what the shared part leaves to it
     ".",
   ],
+  express: [
+    "callers", // who is counted
+    "requests", // the middleware, and what the shared part leaves to Express
+    ".",
+  ],
   "metrics-prometheus": ["."],
 };
 

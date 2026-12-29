@@ -1,27 +1,25 @@
 # Express
 
 ```sh
-pnpm add limitwell express
+pnpm add limitwell @limitwell/express express
 ```
 
-Check the limit in a middleware, above your routes:
+The package works with Express 5, and with Express 4 from 4.17 on.
+
+Put the limits above your routes:
 
 ```ts
+import { expressLimits } from "@limitwell/express";
 import express from "express";
 import { addressKey, defineLimits, rate } from "limitwell";
 
 const limits = defineLimits({
   perVisitor: rate(100, { minutes: 1 }),
 });
+const protect = expressLimits(limits);
 
 const app = express();
-
-app.use(async (req, res, next) => {
-  const answer = await limits.take({ perVisitor: addressKey(req.ip ?? "") });
-  if (answer.ok) return next();
-  res.set("Retry-After", `${answer.retryAfterSeconds ?? 1}`);
-  res.status(429).json({ message: "Too many requests" });
-});
+app.use(protect({ perVisitor: (req) => addressKey(req.ip) }));
 
 app.get("/", (req, res) => {
   res.send("hello");
@@ -30,23 +28,24 @@ app.get("/", (req, res) => {
 app.listen(3000);
 ```
 
-Each address gets 100 requests in any minute. [`addressKey`](../guides/identify-callers.md#users-and-visitors) turns the address into a caller, so that a visitor with many IPv6 addresses counts once.
+Each address gets 100 requests in any minute. After that, the answer has status 429, and its header `Retry-After` says when to come back.
 
-Keep the middleware above `express.json()`, so that Express doesn't read the body of a refused request.
+Behind a proxy, `req.ip` is only right if Express [knows that proxy](#behind-a-proxy). For a more reliable address, use [Hopwalk](https://github.com/Gamote/hopwalk/blob/main/docs/frameworks/express.md).
 
 ## Signed-in users
 
 Your own login code finds the user, here as `req.user`. Put the limits below it. Give users a limit of their own, and visitors a larger number, since a whole office can share one address:
 
 ```ts
+import { expressLimits } from "@limitwell/express";
 import express from "express";
-import { addressKey, defineLimits, rate } from "limitwell";
+import { addressKey, defineLimits, rate, skip } from "limitwell";
 
 // only for TypeScript, which has to know what your login code sets
 declare global {
   namespace Express {
     interface Request {
-      user?: { id: string };
+      user?: { id: string; plan: "free" | "paid" };
     }
   }
 }
@@ -55,73 +54,129 @@ const limits = defineLimits({
   perUser: rate(100, { minutes: 1 }),
   perVisitor: rate(600, { minutes: 1 }),
 });
+const protect = expressLimits(limits);
 
 const app = express();
 
 // your login code, which sets req.user
 
-app.use(async (req, res, next) => {
-  const answer = await limits.take(
-    req.user ? { perUser: req.user.id } : { perVisitor: addressKey(req.ip ?? "") },
-  );
-  if (answer.ok) return next();
-  res.set("Retry-After", `${answer.retryAfterSeconds ?? 1}`);
-  res.status(429).json({ message: "Too many requests" });
+app.use(
+  protect({
+    perUser: (req) => req.user?.id ?? skip,
+    perVisitor: (req) => (req.user ? skip : addressKey(req.ip)),
+  }),
+);
+```
+
+`skip` means that the limit isn't for this request.
+
+With [a number for each plan](../guides/offer-plans.md), one limit is enough. Visitors are a plan too:
+
+<!-- ts
+import { expressLimits } from "@limitwell/express";
+import express from "express";
+import { addressKey, defineLimits, rate } from "limitwell";
+const app = express();
+-->
+```ts
+const limits = defineLimits({
+  perCaller: rate({ visitor: 300, free: 60, paid: 1_000 }, { minutes: 1 }),
 });
+const protect = expressLimits(limits);
+
+app.use(protect({ perCaller: (req) => req.user ?? { id: addressKey(req.ip), plan: "visitor" } }));
 ```
 
 ## One route
 
-Put a middleware on the route instead of the app:
+Name a limit at the route, and it holds there alone:
 
 <!-- ts
-import express, { type RequestHandler } from "express";
+import { expressLimits } from "@limitwell/express";
+import express, { type Request, type RequestHandler } from "express";
 import { addressKey, defineLimits, rate } from "limitwell";
 const app = express();
+const connect = () => expressLimits(limits);
+declare const protect: ReturnType<typeof connect>;
 declare const sendInvite: RequestHandler;
 -->
 ```ts
 const limits = defineLimits({
+  perVisitor: rate(100, { minutes: 1 }),
   invites: rate(20, { hours: 1 }),
 });
 
-app.post(
-  "/invite",
-  async (req, res, next) => {
-    const answer = await limits.take({ invites: addressKey(req.ip ?? "") });
-    if (answer.ok) next();
-    else res.status(429).json({ message: "Too many invites" });
-  },
-  sendInvite,
-);
+const byAddress = (req: Request) => addressKey(req.ip);
+
+app.get("/health", (req, res) => res.send("ok")); // above the limits, so it has none
+
+app.use(protect({ perVisitor: byAddress }));
+app.post("/invite", protect({ invites: byAddress }), sendInvite);
 ```
 
-Send `Retry-After` here too, as in the first example. A route that you declare above the middleware, such as a health check, isn't limited.
+For a part of your app, put the limits into its router, with `router.use(protect({ … }))`.
+
+If a request meets the same limit twice, such as once for the app and once at the route, it counts once.
 
 ## Slow work
 
-`concurrency` limits how much runs at the same time. Wrap the work in `run`, and its place is free again when the work ends. For someone who is signed in, pass their ID, or an office shares the two places:
+`concurrency` limits how much runs at the same time. The place is free again when your answer is out. For someone who is signed in, pass their ID, or an office shares the two places:
 
 <!-- ts
-import express from "express";
+import { expressLimits } from "@limitwell/express";
+import express, { type Request } from "express";
+import { addressKey } from "limitwell";
 const app = express();
-declare function makeExport(): Promise<string>;
+const connect = () => expressLimits(limits);
+const byAddress = (req: Request) => addressKey(req.ip);
+declare const protect: ReturnType<typeof connect>;
+declare function makeExport(signal: AbortSignal | undefined): Promise<string>;
 -->
 ```ts
-import { addressKey, concurrency, defineLimits } from "limitwell";
+import { concurrency, defineLimits } from "limitwell";
 
 const limits = defineLimits({
   exports: concurrency(2),
 });
 
-app.get("/export", async (req, res) => {
-  const answer = await limits.run({ exports: addressKey(req.ip ?? "") }, () => makeExport());
-  if (answer.ok) res.send(answer.value);
-  else res.status(429).json({ message: "Your last exports are still running" });
+app.get("/export", protect({ exports: byAddress }), async (req, res, next) => {
+  try {
+    res.send(await makeExport(protect.held(req)?.signal));
+  } catch (error) {
+    if (res.destroyed)
+      res.end(); // a caller who leaves isn't an error
+    else next(error);
+  }
 });
 ```
 
-If your work fails, `run` throws its error. Handle it like any other error in an async route.
+The signal stops the work when the caller leaves. Then end the answer all the same, as above, or the place stays taken for 30 seconds.
+
+Express doesn't tell anyone when a route has ended, only when its answer is out. If a route answers first and goes on working, its place is free too early. Count such work by itself, with [`limits.run()`](../reference/calls.md#limitsrun).
+
+## Downloads
+
+`res.sendFile` and `res.download` keep the place until the file is through. Send a stream of your own with [`pipeline`](https://nodejs.org/api/stream.html#streampipelinesource-transforms-destination-callback):
+
+<!-- ts
+import type { Readable } from "node:stream";
+import { expressLimits } from "@limitwell/express";
+import express, { type Request } from "express";
+import { addressKey, concurrency, defineLimits } from "limitwell";
+const app = express();
+const protect = expressLimits(defineLimits({ exports: concurrency(2) }));
+const byAddress = (req: Request) => addressKey(req.ip);
+declare function readRows(): Readable;
+-->
+```ts
+import { pipeline } from "node:stream";
+
+app.get("/rows", protect({ exports: byAddress }), (req, res) => {
+  pipeline(readRows(), res, () => {}); // also closes the stream when the caller leaves
+});
+```
+
+If you write the stream yourself, make it with [`Readable.from`](https://nodejs.org/api/stream.html#streamreadablefromiterable-options). With `readRows().pipe(res)`, or a stream that other code writes into, nobody can see that the work has stopped. Then the place stays taken for 30 seconds after the caller has left.
 
 ## A login
 
@@ -148,6 +203,10 @@ app.post("/login", express.json(), async (req, res) => {
 });
 ```
 
+On Express 4, an error in an `async` route ends your app. Catch it there, and pass it to `next`.
+
+For other attempts, such as codes from a text message, `protect` can count the ones that your route refuses. [`failed`](../reference/express.md#failed) says which they are.
+
 ## Behind a proxy
 
 Tell Express [which proxy to trust](https://expressjs.com/en/guide/behind-proxies/), or all visitors share one count:
@@ -162,43 +221,43 @@ app.set("trust proxy", "10.0.0.5"); // the address of your proxy
 
 If the proxy runs on the same machine, write `"loopback"`.
 
-With `true`, visitors can make up their address, unless your host replaces the header `X-Forwarded-For`. Behind a CDN or several proxies, [Hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right one.
+With `true`, visitors can make up their address, unless [your host replaces the header](../reference/notices.md#framework-trusts-every-proxy). A number does the same as soon as someone reaches your app around the proxy. Behind a CDN or several proxies, [Hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right one.
 
-## Stop when the caller leaves
+## A caller from the body
 
-An export keeps running after its caller has left, and keeps its place. To stop it early, connect two signals:
+Put the limit below `express.json()`, and its function can read the body:
 
 <!-- ts
-import express from "express";
-import { addressKey, concurrency, defineLimits } from "limitwell";
+import { expressLimits } from "@limitwell/express";
+import express, { type RequestHandler } from "express";
+import { defineLimits, rate } from "limitwell";
 const app = express();
-const limits = defineLimits({ exports: concurrency(2) });
-declare function makeExport(signal: AbortSignal): Promise<string>;
+const protect = expressLimits(defineLimits({ perInbox: rate(3, { hours: 1 }) }));
+declare const sendResetMail: RequestHandler;
 -->
 ```ts
-import { finished } from "node:stream";
-
-app.get("/export", async (req, res) => {
-  const left = new AbortController();
-  finished(res, () => left.abort());
-
-  try {
-    const answer = await limits.run(
-      { exports: addressKey(req.ip ?? "") },
-      (held) => makeExport(held.signal),
-      { signal: left.signal },
-    );
-    if (answer.ok) res.send(answer.value);
-    else res.status(429).json({ message: "Your last exports are still running" });
-  } catch (error) {
-    if (!left.signal.aborted) throw error; // a caller who leaves isn't an error
-  }
+const perInbox = protect({
+  perInbox: (req) => String(req.body?.email).trim().toLowerCase(),
 });
+
+app.post("/reset-password", express.json(), perInbox, sendResetMail);
 ```
+
+## The order of your lines
+
+Express goes through your app from top to bottom. Keep this order:
+
+1. `cors()`, so that a refusal has the CORS headers too
+2. The code that finds the user
+3. Your limits for all routes
+4. `express.json()`, so that Express doesn't read the body of a refused request
+5. Your routes, with their own limits
+
+A limit on slow work or on failed attempts belongs at the route, below `express.json()`. Above it, someone who sends a body very slowly keeps a place for all that time.
 
 ## Go further
 
+- [`expressLimits()`](../reference/express.md#expresslimits) lists every option, such as [your own answer](../reference/express.md#refuse) to a refused caller
 - [Switch to Limitwell](../guides/switch-to-limitwell.md#1-write-your-limits) from `express-rate-limit`
-- [Limit uploads and downloads](../guides/limit-uploads-and-downloads.md), which go on after your handler has returned
 - [Test your limits](../guides/test-your-limits.md)
 - [Go to production](../guides/go-to-production.md) with a short checklist

@@ -1,8 +1,11 @@
 // An app that uses the packages as they are published. `scripts/check-package.ts` compiles and runs it.
 import assert from "node:assert/strict";
+import type { AddressInfo } from "node:net";
+import { type ExpressOptions, expressLimits } from "@limitwell/express";
 import { beforeHandler, type FastifyOptions, fastifyLimits, HeaderStyle } from "@limitwell/fastify";
 import { type PrometheusOptions, prometheus } from "@limitwell/metrics-prometheus";
 import { Registry } from "@prometheus-io/client";
+import express from "express";
 import fastify from "fastify";
 import {
   addressKey,
@@ -125,6 +128,26 @@ await app.close();
 const page = await registry.metrics();
 assert.match(page, /limitwell_refused_total\{.*limit="perEmail".*\} 2/);
 assert.match(page, /limitwell_held_seconds_bucket\{le="7200",/);
+
+const attemptsOnExpress = { perEmail: failures(1, { minutes: 15 }) };
+export const expressOptions: ExpressOptions<typeof attemptsOnExpress> = {
+  failed: (_req, res) => res.statusCode === 401,
+};
+export const protectExpress = expressLimits(defineLimits(attemptsOnExpress), expressOptions);
+export const limitEmails = protectExpress({ perEmail: (req) => `${req.query["email"]}` });
+const router = express.Router();
+router.get("/sign-in", limitEmails, (req, res) => {
+  assert.equal(protectExpress.held(req)?.limits.perEmail?.left, 0);
+  res.status(401).send("no");
+});
+const server = express().use(router).listen(0);
+const { port } = server.address() as AddressInfo;
+const answers: number[] = [];
+for (const email of ["ada", "ada", "bob"])
+  answers.push((await fetch(`http://127.0.0.1:${port}/sign-in?email=${email}`)).status);
+assert.deepEqual(answers, [401, 429, 401]);
+server.closeAllConnections();
+server.close();
 
 const [firstTest] = storeSuite;
 await firstTest?.run(() => ({ stores: [memory()], shared: false }));

@@ -30,7 +30,9 @@ export function readMark(
 ): Mark {
   const callers = checkCallers(adapter, who, calls);
   const given = checkRouteOptions(adapter, options, calls);
-  refuseEmptyMark(adapter, callers, given, calls);
+  // An option alone says something about the limits that hold for all routes.
+  const isEmpty = given.cost === undefined && given.runWhenCallerLeft === undefined;
+  if (isEmpty && Object.keys(callers).length === 0) throw makeEmptyError(adapter, calls);
   return { adapter, callers, ...given };
 }
 
@@ -47,17 +49,10 @@ function checkRouteOptions(adapter: Adapter, given: unknown, calls: string): Giv
   return options;
 }
 
-/** For a mark that would change nothing, while whoever wrote it may believe that the route is limited. */
-function refuseEmptyMark(
-  adapter: Adapter,
-  callers: Callers,
-  given: GivenRouteOptions,
-  calls: string,
-): void {
-  if (Object.keys(callers).length > 0) return;
-  if (given.cost !== undefined || given.runWhenCallerLeft !== undefined) return;
+/** For a call that would change nothing, while whoever wrote it may believe that the route is limited. */
+export function makeEmptyError(adapter: Adapter, calls: string): LimitError {
   const [first] = adapter.kinds.keys();
-  throw new LimitError(
+  return new LimitError(
     `Name at least one limit, such as { ${first}: (request) => addressKey(request.ip) }. That counts by address, so it also limits visitors who aren't signed in. When the limits for all routes are enough here, leave ${calls}() out`,
   );
 }

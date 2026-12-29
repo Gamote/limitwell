@@ -44,6 +44,14 @@ Everything by name. Each function has an entry with its arguments, their default
 | [`protect.held()`](fastify.md#protectheld)    | Gives you what a request holds, such as its signal |
 | [`beforeHandler()`](fastify.md#beforehandler) | Checks a limit right before the handler            |
 
+## For Express
+
+| Name                                          | What it does                                       |
+| --------------------------------------------- | -------------------------------------------------- |
+| [`expressLimits()`](express.md#expresslimits) | Connects your limits to an app                     |
+| [`protect()`](express.md#protect)             | Limits every route below it, or one route          |
+| [`protect.held()`](express.md#protectheld)    | Gives you what a request holds, such as its signal |
+
 ## Constants
 
 `OverLimit.LOG_ONLY` and `"LOG_ONLY"` are the same. With the constant, your editor explains each value.
@@ -55,7 +63,7 @@ Everything by name. Each function has an entry with its arguments, their default
 | [`Burst`](settings.md#burst)             | In the option `burst`                  |
 | [`Every`](settings.md#quota)             | In a quota                             |
 | [`Override`](settings.md#override)       | In what `override` returns             |
-| [`HeaderStyle`](fastify.md#headers)      | In the option `headers` of the plugin  |
+| [`HeaderStyle`](fastify.md#headers)      | In the option `headers` of a framework |
 | [`Reason`](calls.md#reasons)             | To compare with `answer.reason`        |
 | [`Outcome`](metrics.md#outcomes)         | In an observer                         |
 | [`NoticeCode`](notices.md)               | In your own `log`                      |

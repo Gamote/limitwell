@@ -1,0 +1,85 @@
+{
+  "name": "@limitwell/express",
+  "version": "0.0.0",
+  "description": "Rate limits, failed attempts and open requests for each caller of an Express app, in memory or Redis.",
+  "keywords": [
+    "express",
+    "express-middleware",
+    "middleware",
+    "rate-limit",
+    "rate-limiter",
+    "rate-limiting",
+    "ratelimit",
+    "throttle",
+    "concurrency",
+    "concurrency-limit",
+    "brute-force",
+    "redis",
+    "valkey",
+    "typescript"
+  ],
+  "homepage": "https://github.com/Gamote/limitwell#readme",
+  "bugs": {
+    "url": "https://github.com/Gamote/limitwell/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gamote/limitwell.git",
+    "directory": "packages/express"
+  },
+  "license": "MIT",
+  "author": "David Gamote",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && rolldown -c ../../rolldown.config.ts",
+    "prepack": "pnpm build",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@types/express": "^4.17.0 || ^5.0.0",
+    "express": "^4.17.0 || ^5.0.0",
+    "limitwell": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "@types/express": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@limitwell/http": "workspace:*",
+    "@types/express": "catalog:",
+    "@types/express-4": "catalog:",
+    "@types/node": "catalog:",
+    "express": "catalog:",
+    "express-4": "catalog:",
+    "express-oldest": "catalog:",
+    "limitwell": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

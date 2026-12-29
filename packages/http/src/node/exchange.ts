@@ -25,6 +25,10 @@ type RawMethod = (...all: unknown[]) => unknown;
 export class Exchange {
   /** One of the limiters has refused the request, so nothing was tried. */
   wasRefused = false;
+  /** The route is for attempts, such as a sign-in, and counts who fails. */
+  isForAttempts = false;
+  /** The route runs also when its caller has left. */
+  runsWhenCallerLeft = false;
   /** Does the framework read a body of this request before the handler runs? */
   readonly readsBody: boolean;
   readonly #request: NodeRequest;

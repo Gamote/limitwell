@@ -8,6 +8,8 @@ export interface Advice {
   readonly refuse: string;
   /** What sends an answer. */
   readonly send: string;
+  /** What to do when a function for the cost reads the body, which isn't there yet. */
+  readonly bodyFirst: string;
   /** What to do when a sign-in runs after the check. Absent where nothing of a request can tell. */
   readonly signInFirst?: string;
   /** What to do when a password is checked before the limit. Absent where nothing of a request can tell. */

@@ -25,6 +25,7 @@
               "**/scripts/**",
               "**/rolldown.config.ts",
               "**/vitest.config.ts",
+              "**/packages/express/src/**",
               "**/packages/fastify/src/**"
             ]
           }

@@ -1,3 +1,4 @@
+import * as express from "@limitwell/express";
 import * as fastify from "@limitwell/fastify";
 import * as prometheus from "@limitwell/metrics-prometheus";
 import * as redis from "@limitwell/store-redis";
@@ -49,6 +50,7 @@ it.each([
       "readOptions",
     ],
   },
+  { name: "@limitwell/express", exported: express, names: ["HeaderStyle", "expressLimits"] },
   {
     name: "@limitwell/fastify",
     exported: fastify,

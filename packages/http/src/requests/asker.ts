@@ -2,6 +2,7 @@ import type { HeldOpen, Refused } from "limitwell";
 import type { Adapter, AdapterHeld, AdapterOptions, ForHeaders } from "limitwell/adapter";
 import type { RouteLimit, RouteLimits } from "../routes/route-limits.js";
 import { makeCallerLeftError } from "./caller-left-error.js";
+import type { Advice } from "./framework.js";
 import { type NamedCallers, nameCallers } from "./named-callers.js";
 import { endedByClosing, sayClosing } from "./open-app.js";
 import type { Surroundings } from "./surroundings.js";
@@ -75,10 +76,10 @@ export class Asker {
 
   /** To be called whenever something of the exchange has changed. */
   tellSignals(): void {
-    const { callerLeft, isOver } = this.#with.exchange;
+    const { callerLeft, isOver, runsWhenCallerLeft } = this.#with.exchange;
     if (!callerLeft) {
       if (isOver) this.#waiting?.abort(ANSWERED);
-    } else if (!this.#with.route.runWhenCallerLeft) {
+    } else if (!runsWhenCallerLeft) {
       // An error is dear to make, and this comes again with each later change.
       if (this.#signals.every(({ signal }) => signal.aborted)) return;
       const reason = makeCallerLeftError("The caller left");
@@ -97,7 +98,7 @@ export class Asker {
     }: Pick<AdapterOptions, "signal" | "noWait" | "moves" | "holding">,
   ): Promise<CoreAnswer> {
     const { limiter, request, route } = this.#with;
-    const { cost, costFault } = readCost(route, asked, request);
+    const { cost, costFault } = readCost(route, asked, request, limiter.framework.advice);
     return limiter.adapter.hold(who, {
       cost,
       costFault,
@@ -117,6 +118,7 @@ export function readCost(
   route: RouteLimits,
   asked: readonly RouteLimit[],
   request: object,
+  { bodyFirst }: Advice,
 ): Pick<AdapterOptions, "cost" | "costFault"> {
   if (asked.every(({ unit }) => unit === undefined)) return {};
   try {
@@ -124,13 +126,12 @@ export function readCost(
   } catch (error) {
     const isEarly = !asked.some(({ isLate }) => isLate);
     const fault = error ?? new Error("It threw nothing");
-    return { costFault: isEarly ? hintAtBody(fault) : fault };
+    return { costFault: isEarly ? hintAtBody(fault, bodyFirst) : fault };
   }
 }
 
 /** On arrival there is no body yet, which is easily forgotten in a function for the cost. */
-function hintAtBody(error: unknown): Error {
+function hintAtBody(error: unknown, whatToDo: string): Error {
   const said = error instanceof Error ? error.message : String(error);
-  const hint = "If it reads the body, write beforeHandler((request) => ...)";
-  return new Error(`${said}. ${hint}`, { cause: error });
+  return new Error(`${said}. If it reads the body, ${whatToDo}`, { cause: error });
 }

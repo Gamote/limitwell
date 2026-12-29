@@ -4,6 +4,7 @@
  */
 export { markBeforeHandler } from "./callers/before-handler.js";
 export { type Callers, checkCallers } from "./callers/callers.js";
+export { isSameCaller } from "./callers/same-caller.js";
 export type { AddressSource } from "./callers/watch-address.js";
 export { wasReset } from "./node/connection.js";
 export { Exchange } from "./node/exchange.js";
@@ -21,12 +22,12 @@ export {
   checkOptions,
   findAdapter,
   HeaderStyle,
-  type HeadersOption,
+  type LimiterOptions,
 } from "./requests/options.js";
 export { RequestField } from "./requests/request-field.js";
 export { allShown } from "./requests/shown-limits.js";
 export { reportUnlimitedFailure } from "./requests/unlimited-failure.js";
-export { type Mark, readMark } from "./routes/marks.js";
-export { isAttempt, RouteLimits } from "./routes/route-limits.js";
+export { type Mark, makeEmptyError, readMark } from "./routes/marks.js";
+export { isAttempt, type RouteLimit, RouteLimits } from "./routes/route-limits.js";
 export type { CheckRoute, CostOption } from "./routes/route-options.js";
 export { findUnusedLimits } from "./routes/unused-limits.js";

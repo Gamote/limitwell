@@ -23,17 +23,20 @@ From [`@fastify/rate-limit`](https://github.com/fastify/fastify-rate-limit), for
 
 A route with a limit of its own has the general one too. To leave that out, write `protect.route({ perVisitor: () => skip, invites: byAddress })`.
 
-From [`express-rate-limit`](https://github.com/express-rate-limit/express-rate-limit):
+From [`express-rate-limit`](https://github.com/express-rate-limit/express-rate-limit), for the [package for Express](../frameworks/express.md):
 
-| You have                       | You write                                                                                                                                                                                 |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `windowMs: 60_000, limit: 100` | `rate(100, { minutes: 1 })`                                                                                                                                                               |
-| `keyGenerator`                 | The caller that you pass to `take`                                                                                                                                                        |
-| `limit` as a function          | [A function](offer-plans.md#a-number-for-each-customer). Load the number first                                                                                                            |
-| `skip`                         | [`skip`](../limits/several-limits.md#leave-someone-out) as the caller                                                                                                                     |
-| `skipSuccessfulRequests: true` | [`failures`](../limits/failures.md) with `run`                                                                                                                                            |
-| `handler`, `standardHeaders`   | [What you send](tell-your-callers.md) when `ok` is `false`                                                                                                                                |
-| `store`, `passOnStoreError`    | [A store](../stores/README.md). While it's away, each server counts alone. To let everybody in, give the limit [`whenStoreDown: StoreDown.ALLOW`](../reference/settings.md#whenstoredown) |
+| You have                           | You write                                                                                                       |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `windowMs: 60_000, limit: 100`     | `rate(100, { minutes: 1 })`                                                                                     |
+| `keyGenerator`                     | The function that names the caller, such as `(req) => addressKey(req.ip)`                                       |
+| `limit` as a function              | [A function](offer-plans.md#a-number-for-each-customer). Load the number first                                  |
+| `skip`                             | [`skip`](../limits/several-limits.md#leave-someone-out) as the caller                                           |
+| `skipSuccessfulRequests: true`     | [`failures`](../limits/failures.md) at the route, with [`failed`](../reference/express.md#failed)               |
+| `handler`, `message`, `statusCode` | [`refuse`](../reference/express.md#refuse)                                                                      |
+| `legacyHeaders`, `standardHeaders` | [`headers`](../reference/fastify.md#headers), which are off by default                                          |
+| `req.rateLimit`                    | [`protect.held(req)`](../reference/express.md#protectheld)                                                      |
+| `store`                            | [A store](../stores/README.md)                                                                                  |
+| `passOnStoreError: true`           | [`whenStoreDown: StoreDown.ALLOW`](../reference/settings.md#whenstoredown). By default each server counts alone |
 
 From [`rate-limiter-flexible`](https://github.com/animir/node-rate-limiter-flexible):
 

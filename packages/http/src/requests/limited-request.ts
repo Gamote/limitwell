@@ -71,6 +71,9 @@ export class LimitedRequest implements Surroundings, Origin {
     this.app = app;
     this.isCounted = isCounted;
     this.#questions = route.when(exchange.readsBody);
+    // What a route says of itself holds for every limit, also for one that stands in front of all routes.
+    exchange.isForAttempts ||= route.isForAttempts;
+    exchange.runsWhenCallerLeft ||= route.runWhenCallerLeft;
     if (route.needsHold) this.#openWork();
   }
 
@@ -217,7 +220,7 @@ export class LimitedRequest implements Surroundings, Origin {
   #askOnly(limits: readonly RouteLimit[], named: NamedCallers): MayGoOn {
     const { app, limiter, request, route } = this;
     const asked = limiter.adapter.ask(named.who, () => {
-      const { cost, costFault } = readCost(route, limits, request);
+      const { cost, costFault } = readCost(route, limits, request, limiter.framework.advice);
       const wasClosing = app.isClosing();
       return {
         cost,
@@ -277,8 +280,8 @@ export class LimitedRequest implements Surroundings, Origin {
 
   /** Nothing more of a request runs when its caller has left, or when the app has closed the connection itself. */
   #isWanted(): boolean {
-    const { exchange, route } = this;
-    return !exchange.isOver || (exchange.callerLeft && route.runWhenCallerLeft);
+    const { callerLeft, isOver, runsWhenCallerLeft } = this.exchange;
+    return !isOver || (callerLeft && runsWhenCallerLeft);
   }
 
   /**

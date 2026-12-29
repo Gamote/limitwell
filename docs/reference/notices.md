@@ -84,7 +84,7 @@ Something that you declared does nothing.
 | --------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | No route has this limit, and nobody checks it | Use it, or remove it                                                                       |
 | The plugin didn't see your routes             | Register it [above them, with `await`](../frameworks/fastify.md#the-order-of-your-plugins) |
-| `refuse` didn't send its answer               | Send it with `reply.send(…)`                                                               |
+| `refuse` didn't send its answer               | Send it there, such as with `reply.send(…)` or `res.send(…)`                               |
 | No limit of a route counts its cost           | Add a limit that [`counts`](settings.md#counts) this unit, or leave the `cost` out         |
 
 ## Callers and requests
@@ -104,11 +104,11 @@ If the message says that the work was refused, it comes from `run` or `hold`, an
 
 ### `CALLER_MISSING` <a name="caller-missing"></a>
 
-You named no caller, such as `undefined` or an empty text, or one that looks like a mistake, such as `"undefined"`. All requests without a name count as one caller, and a text such as `"undefined"` counts as the caller of that name. In the Fastify plugin, a request without any name counts by its address instead.
+You named no caller, such as `undefined` or an empty text, or one that looks like a mistake, such as `"undefined"`. All requests without a name count as one caller, and a text such as `"undefined"` counts as the caller of that name. With the packages for Fastify and Express, a request without any name counts by its address instead.
 
 Find out why the name is missing. If the limit isn't for such a request, write [`skip`](settings.md#everyone-and-skip).
 
-In the Fastify plugin, the message can also be about an address that can't be read. Then look at [how you find it](../guides/identify-callers.md#ip-addresses).
+With these packages, the message can also be about an address that can't be read. Then look at [how you find it](../guides/identify-callers.md#ip-addresses).
 
 ### `CALLER_IS_RAW_IPV6` <a name="caller-is-raw-ipv6"></a>
 
@@ -139,17 +139,17 @@ One caller has more than half of a full waiting line that all share, and somebod
 
 ### `PROXY_NOT_TRUSTED` <a name="proxy-not-trusted"></a>
 
-On Fastify, requests come through a proxy that it doesn't know, so all your visitors count as one. [Tell Fastify which proxy to trust](../frameworks/fastify.md#behind-a-proxy).
+Requests come through a proxy that your framework doesn't know, so all your visitors count as one. Tell [Fastify](../frameworks/fastify.md#behind-a-proxy) or [Express](../frameworks/express.md#behind-a-proxy) which proxy to trust.
 
-The message can also say that your visitors come through Cloudflare, but that another address than theirs is counted. Then Fastify knows your own proxy, and not those of Cloudflare. Their addresses change, so let [Hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) find the visitor.
+The message can also say that your visitors come through Cloudflare, but that another address than theirs is counted. Then your framework knows your own proxy, and not those of Cloudflare. Their addresses change, so let [Hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) find the visitor.
 
-If you have no proxy, or don't use Cloudflare, someone sends the header `X-Forwarded-For` or `CF-Connecting-IP` by hand, and you can ignore this. Other frameworks have no such notice, so [try it from outside](../guides/identify-callers.md#ip-addresses).
+If you have no proxy, or don't use Cloudflare, someone sends the header `X-Forwarded-For` or `CF-Connecting-IP` by hand, and you can ignore this. With any other framework, there is no such notice, so [try it from outside](../guides/identify-callers.md#ip-addresses).
 
 ### `FRAMEWORK_TRUSTS_EVERY_PROXY` <a name="framework-trusts-every-proxy"></a>
 
-Your Fastify app has `trustProxy: true`, so it believes the first address in the header `X-Forwarded-For`. A visitor can write one there too, and with a new one for each request they never reach a limit. You see this once each time your app starts.
+Your app trusts every proxy, with `trustProxy: true` on Fastify or `app.set("trust proxy", true)` on Express. So it believes the first address in the header `X-Forwarded-For`. A visitor can write one there too, and with a new one for each request they never reach a limit. You see this once each time your app starts.
 
-If the proxy is your own, [write its address](../frameworks/fastify.md#behind-a-proxy) in place of `true`.
+If the proxy is your own, write its address in place of `true`, on [Fastify](../frameworks/fastify.md#behind-a-proxy) or on [Express](../frameworks/express.md#behind-a-proxy).
 
 Some hosts replace whatever a visitor sends, as [Vercel does](https://vercel.com/docs/headers/request-headers). There `true` is right, as long as nobody can reach your app around the proxy, and you can ignore this.
 
@@ -179,7 +179,7 @@ const check = await limits.run({ signIns: email }, () => checkPassword(email, pa
 });
 ```
 
-On a route of your Fastify app, [`failed`](fastify.md#fastifylimits) looks at what the route sends:
+At a route of Fastify or [Express](express.md#failed), `failed` looks at what the route sends:
 
 ```js
 const protect = fastifyLimits(limits, {
@@ -199,13 +199,14 @@ Find out why it didn't end. If your work can take that long, raise `longestWork`
 
 ### `WORK_END_NOT_SEEN` <a name="work-end-not-seen"></a>
 
-Limitwell couldn't see when the work behind a route of your Fastify app ended, mostly because its caller had left. So it gave the place back, at the latest 30 seconds after the caller had left and your handler had returned. The work may still be running, and then more runs at once than your limit allows. An attempt whose caller has left counts as failed instead.
+Limitwell couldn't see when the work behind a route ended, mostly because its caller had left. So it gave the place back, at the latest 30 seconds after the caller had left and your handler had returned. The work may still be running, and then more runs at once than your limit allows. An attempt whose caller has left counts as failed instead.
 
-| The message says that                 | What to do                                                             |
-| ------------------------------------- | ---------------------------------------------------------------------- |
-| The route was added before the plugin | Register the plugin above the route                                    |
-| The answer was a stream               | [Stop the stream with the signal](../frameworks/fastify.md#slow-work)  |
-| Nobody could see the end              | Write the handler `async`, or return a promise that ends with the work |
+| The message says that                 | What to do                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------ |
+| The route was added before the plugin | Register the plugin above the route                                                  |
+| The answer was a stream               | [Stop the stream with the signal](../frameworks/fastify.md#slow-work)                |
+| Nobody could see the end              | Write the handler `async`, or return a promise that ends with the work               |
+| Nobody answered, on Express           | [End the answer](../frameworks/express.md#slow-work) when the signal stops your work |
 
 If your handler writes into a stream, end it when the signal tells you to. Behind `@fastify/compress`, the `close` of the request or of the stream comes too late, and Limitwell gives the place back only after 30 seconds.
 
@@ -256,7 +257,7 @@ Your function gets a `Notice`:
 | `message` | `string`     | The whole sentence                              |
 | `limiter` | `string`     | The `name` from `defineLimits()`                |
 | `limit`   | `string`     | The limit that it's about, if it's about one    |
-| `route`   | `string`     | The route, on Fastify                           |
+| `route`   | `string`     | The route, on Fastify and Express               |
 | `error`   | `unknown`    | What was thrown, if something was               |
 | `count`   | `number`     | How often it happened since it was last written |
 

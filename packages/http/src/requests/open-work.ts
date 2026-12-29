@@ -109,13 +109,14 @@ export class OpenWork {
 
   /** The caller left, and nobody can know how the attempt ended. It counts as a failure, or leaving early would be a way to guess. */
   #isUndecided(): boolean {
-    const { exchange, route } = this.#with;
-    if (exchange.wasStopped && route.isForAttempts) return true;
+    const { exchange } = this.#with;
+    const mayBeStopped = exchange.isForAttempts && !exchange.runsWhenCallerLeft;
+    if (exchange.wasStopped && mayBeStopped) return true;
     const { handler, isGivenUp } = this.#end;
     if (!exchange.callerLeft || handler === undefined) return false;
     if (isGivenUp && !exchange.isWorkedOut) return true;
     if (exchange.isAnswered || exchange.isUpgrade) return false;
-    return handler.hasThrown || handler.mayGoOn || (exchange.isTakenOver && route.isForAttempts);
+    return handler.hasThrown || handler.mayGoOn || (exchange.isTakenOver && mayBeStopped);
   }
 
   /**

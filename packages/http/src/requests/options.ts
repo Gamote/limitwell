@@ -1,4 +1,11 @@
-import { LimitError, LimitKind, type LimitMap, type Limits, type Refused } from "limitwell";
+import {
+  type HasFailures,
+  LimitError,
+  LimitKind,
+  type LimitMap,
+  type Limits,
+  type Refused,
+} from "limitwell";
 import { type Adapter, adapterOf } from "limitwell/adapter";
 import type { Advice } from "./framework.js";
 
@@ -24,6 +31,41 @@ export interface HeadersOption {
    */
   headers?: boolean | HeaderStyle | readonly HeaderStyle[];
 }
+
+type FailedOption<L extends LimitMap, Failed> =
+  HasFailures<L, keyof L> extends true
+    ? {
+        /**
+         * Was this request a failure? Asked once, when the answer is out. For a sign-in: is its status 401? Not every 400:
+         * invalid JSON is no guess. Answers at once, not with a promise.
+         *
+         * Not asked about a caller who left before anybody answered: that counts as a failure, or leaving early would be a
+         * way to guess. So does an error in place of your answer after the caller left, on a route that names the limit
+         * itself, as a sign-in should. When your answer came only after the caller had left, its status counts, although
+         * your log may show another one.
+         */
+        failed: Failed;
+      }
+    : { failed?: never };
+
+/** What an app says beside its limits. `Failed` and `Refuse` are functions of its framework. */
+export type LimiterOptions<L extends LimitMap, Failed, Refuse> = FailedOption<L, Failed> &
+  HeadersOption & {
+    /**
+     * Writes the refusal. Default: 429 for a caller over a limit, 413 for a request that is larger than its limit, 403
+     * where the limit is 0, 400 for a cost that can't be used, 503 when the store is down or the process closes; as JSON,
+     * with `statusCode`, `error`, `message`, `limit` and `reason`; and `Retry-After` when a time is known. A caller who
+     * left gets nothing. When it returns without having sent anything, the default answer is sent. To what it sends,
+     * only the `headers` that you switched on are added: for `Retry-After` there is `refused.retryAfterSeconds`. An error
+     * goes to the error handler of the app.
+     */
+    refuse?: Refuse;
+    /**
+     * Writes a refusal in the standard format for errors, RFC 9457, with `limit` and `reason` added. Not when `refuse`
+     * answers. Default: false.
+     */
+    problemDetails?: boolean;
+  };
 
 /** The options of any app, with every default in place. */
 export interface CheckedOptions {

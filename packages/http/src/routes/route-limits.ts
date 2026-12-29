@@ -87,7 +87,7 @@ export class RouteLimits {
     this.named = new Set(Object.keys(named));
     this.runWhenCallerLeft = marks?.some((mark) => mark.runWhenCallerLeft) ?? false;
     const ofAttempts = this.all.find((limit) => isAttempt(limit) && this.named.has(limit.name));
-    this.isForAttempts = !this.runWhenCallerLeft && ofAttempts !== undefined;
+    this.isForAttempts = ofAttempts !== undefined;
     this.refusedAttempts = ofAttempts && new RefusedAttempts(ofAttempts.name);
     this.isSeen = marks !== undefined;
     this.#withBody = splitByTime(this.all, true);

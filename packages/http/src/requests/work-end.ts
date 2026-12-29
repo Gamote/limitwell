@@ -79,7 +79,7 @@ export class WorkEnd {
 
   /** The answer is out, or the caller has left. Has everything ended, too, that uses what the request holds? */
   #isDone(): boolean {
-    const { exchange, route } = this.#with;
+    const { exchange } = this.#with;
     const { isAbandoned, isAnswered, isTakenOver, isAwaitedInVain } = exchange;
     if (isAbandoned || this.#isGivenUp) return true;
     if (this.#streams?.areToEnd || this.#streams?.mayGoOn) return false;
@@ -93,7 +93,7 @@ export class WorkEnd {
     if (isAnswered) return !this.#holdsAttempt || (exchange.isWorkedOut && !exchange.hasTimedOut);
     const bodyBrokeOff = this.#isReadingBody && !exchange.isBodyRead;
     // Over HTTP/2 its reader hears of an end all the same, and goes on.
-    if (route.runWhenCallerLeft && !isTakenOver) return bodyBrokeOff && exchange.isRequestGone;
+    if (exchange.runsWhenCallerLeft && !isTakenOver) return bodyBrokeOff && exchange.isRequestGone;
     // A hook may be checking a password. It answers, or it lets the request go on, and either is seen here.
     return bodyBrokeOff || !this.#holdsAttempt;
   }

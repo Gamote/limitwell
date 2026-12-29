@@ -140,6 +140,9 @@ const MAY_CONTAIN = ["../src/", "../../http/src/"];
  */
 const MAY_IMPORT_FROM_NODE = ["node:stream"];
 
+/** The packages with types that bring those of Node along. */
+const BRING_NODE_TYPES = ["@types/express"];
+
 /** The most that an app gets which only uses `addressKey`, in bytes, when its bundler has made it small. */
 const SMALLEST_APP = 5000;
 
@@ -285,6 +288,7 @@ function checkFiles({ target }: Installed): void {
 function checkDeclarations({ target }: Installed): void {
   const { name, dependencies, peerDependencies } = readManifest(target);
   const declared = Object.keys({ ...dependencies, ...peerDependencies });
+  const bringsNode = declared.some((one) => BRING_NODE_TYPES.includes(one));
   const dist = path.join(target, "dist");
   for (const file of readdirSync(dist).filter((one) => one.endsWith(".d.ts"))) {
     const code = readFileSync(path.join(dist, file), "utf8").replace(/\/\*.*?\*\//gs, "");
@@ -292,7 +296,9 @@ function checkDeclarations({ target }: Installed): void {
       ([, one]) => one,
     );
     const missing = named.find(
-      (one = "") => !declared.some((known) => `${one}/`.startsWith(`${known}/`)),
+      (one = "") =>
+        !(bringsNode && one.startsWith("node:")) &&
+        !declared.some((known) => `${one}/`.startsWith(`${known}/`)),
     );
     if (missing !== undefined)
       throw new PackageCheckError(
@@ -372,6 +378,7 @@ function writeReferenceChecks(app: string, installed: ReadonlyMap<string, Instal
     Object.fromEntries(pages.map((page) => [page, readFileSync(path.join(root, page), "utf8")])),
     {
       core: find("limitwell"),
+      express: find("@limitwell/express"),
       fastify,
       prometheus: find("@limitwell/metrics-prometheus"),
       redis: find("@limitwell/store-redis"),

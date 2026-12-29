@@ -5,6 +5,10 @@ import type { Held, LimitMap, UnitsAt, WhoFrom } from "limitwell";
 /** Who is counted, for each limit that applies. */
 export type WhoPerRequest<L extends LimitMap> = WhoFrom<L, FastifyRequest>;
 
+/**
+ * A `cost` that reads the body is written `beforeHandler((request) => ...)`. A rate is asked on arrival, so its cost stays
+ * counted when open work refuses the same request later: with a large cost, put the rate in `beforeHandler` too.
+ */
 type RouteOptions<L extends LimitMap> = CostOption<L, FastifyRequest> & {
   /**
    * Run the handler also when the caller has already left, as a webhook should. Then `signal` doesn't fire when the

@@ -6,10 +6,8 @@ export type CostOption<L extends LimitMap, Request> = [UnitsAt<L, keyof L>] exte
   ? { cost?: never }
   : {
       /**
-       * What a request to this route costs, for limits that count a unit. When it reads the body:
-       * `beforeHandler((request) => ...)`. Default: 1 of each unit, and when this route names the limit itself, that is
-       * reported. A rate is asked on arrival, so its cost stays counted when open work refuses the same request later:
-       * with a large cost, put the rate in `beforeHandler` too.
+       * What a request to this route costs, for limits that count a unit: `{ tokens: 5 }`, or a function that says so for
+       * each request. Default: 1 of each unit, and when this route names the limit itself, that is reported.
        */
       cost?: CostOf<L> | ((request: Request) => CostOf<L>);
     };
