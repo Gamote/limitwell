@@ -24,10 +24,14 @@ export class RefusedAttempts {
     return [...this.#statuses].sort((one, other) => one - other);
   }
 
-  /** Answers whether so many without a failure are worth a notice. */
-  add(status: number, hasFailed: boolean): boolean {
+  /**
+   * Answers whether so many without a failure are worth a notice. `mayHideRefusal` says that a 500 stands for any error,
+   * also for one of which the app makes a refusal.
+   */
+  add(status: number, hasFailed: boolean, mayHideRefusal: boolean): boolean {
     this.#hasSeenFailure ||= hasFailed;
-    if (this.#hasSeenFailure || !mayRefuseGuess(status)) return false;
+    if (this.#hasSeenFailure || !(mayRefuseGuess(status) || (mayHideRefusal && status === 500)))
+      return false;
     this.#statuses.add(status);
     this.#count += 1;
     return this.#count >= ENOUGH;

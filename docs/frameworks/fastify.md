@@ -70,7 +70,7 @@ app.addHook("onRequest", async (request) => {
 });
 
 await app.register(limiter, {
-  perUser: (request) => request.user?.id ?? skip,
+  perUser: (request) => (request.user ? request.user.id : skip),
   perVisitor: (request) => (request.user ? skip : addressKey(request.ip)),
 });
 ```

@@ -1,5 +1,6 @@
 import type { Allowed, Refused } from "limitwell";
 import type { Policy, RateState } from "limitwell/adapter";
+import { wrapMethod } from "../node/wrap-method.js";
 import { DRAFT_12_HEADERS, describeAllowed, describeLeft } from "../refusals/draft-12.js";
 import { describeRate, X_RATELIMIT_HEADERS } from "../refusals/x-ratelimit.js";
 import type { Framework } from "./framework.js";
@@ -66,4 +67,22 @@ export class ShownLimits {
   #show(header: string, value?: string | number): void {
     this.#framework.setHeader(this.#reply, header, value);
   }
+}
+
+type WriteHead = (status: number, ...more: unknown[]) => unknown;
+
+const areHidden = new RequestField<object>("limitwell.redirects");
+
+/** A client that sees how little is left might not follow a redirect. For a framework whose answers no hook sees. */
+export function hideFromRedirects(request: object, response: { writeHead: unknown }): void {
+  if (areHidden.get(request) !== undefined) return;
+  areHidden.set(request, response);
+  response.writeHead = wrapMethod(
+    response.writeHead as WriteHead,
+    (writeHead) =>
+      (status, ...more) => {
+        allShown.get(request)?.hideFromRedirect(status);
+        return Reflect.apply(writeHead, response, [status, ...more]);
+      },
+  );
 }

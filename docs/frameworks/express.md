@@ -62,7 +62,7 @@ const app = express();
 
 app.use(
   limiter({
-    perUser: (req) => req.user?.id ?? skip,
+    perUser: (req) => (req.user ? req.user.id : skip),
     perVisitor: (req) => (req.user ? skip : addressKey(req.ip)),
   }),
 );

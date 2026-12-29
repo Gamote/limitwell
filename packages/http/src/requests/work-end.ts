@@ -5,8 +5,8 @@ import type { HandlerRun } from "./handler-run.js";
 import type { Surroundings } from "./surroundings.js";
 
 /**
- * How long a place stays when its caller has left and nothing is missing but an answer, which may never come, since many
- * apps answer nobody, or the end of a stream that nobody can see. A process that has died keeps its places for as long.
+ * How long a place stays when nothing is missing but what may never come or be seen: an answer after the caller has left,
+ * since many apps answer nobody, or the end of a stream or a handler. A process that has died keeps its places for as long.
  */
 const UNSEEN_END_MAY_TAKE_MS = 30_000;
 
@@ -115,6 +115,7 @@ export class WorkEnd {
     const { exchange } = this.#with;
     if (this.#streams?.areToEnd) return false;
     if (this.#handler === undefined) return exchange.isAnswered;
+    if (exchange.isHandlerLost) return true;
     const isBrokenOff = exchange.callerLeft || this.#streams?.mayGoOn === true;
     return isBrokenOff && (this.#handler.hasEnded || exchange.isAwaitedInVain);
   }

@@ -7,3 +7,18 @@
 export function wrapMethod<Method>(method: Method, wrap: (method: Method) => Method): Method {
   return wrap(method);
 }
+
+/** Answers with a function that says whether one of these methods of `target` was called since now. */
+export function watchCalls(target: object, names: readonly string[]): () => boolean {
+  const methods = target as Record<string, ((...all: unknown[]) => unknown) | undefined>;
+  let wasCalled = false;
+  for (const name of names) {
+    const method = methods[name];
+    if (method === undefined) continue;
+    methods[name] = wrapMethod(method, (call) => (...all) => {
+      wasCalled = true;
+      return Reflect.apply(call, target, all);
+    });
+  }
+  return () => wasCalled;
+}

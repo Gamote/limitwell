@@ -9,6 +9,9 @@ import {
   HeaderStyle,
 } from "@limitwell/fastify";
 import { type PrometheusOptions, prometheus } from "@limitwell/metrics-prometheus";
+import { type NestLimiterOptions, type NestRequest, nestLimiter } from "@limitwell/nestjs";
+import { Controller, Get, Module, Query, Req, UnauthorizedException } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
 import { Registry } from "@prometheus-io/client";
 import express from "express";
 import fastify from "fastify";
@@ -153,6 +156,40 @@ for (const email of ["ada", "ada", "bob"])
 assert.deepEqual(answers, [401, 429, 401]);
 server.closeAllConnections();
 server.close();
+
+const attemptsOnNest = { perEmail: failures(1, { minutes: 15 }), perCaller: rate(9, { hours: 1 }) };
+export const nestOptions: NestLimiterOptions<typeof attemptsOnNest> = {
+  failed: (_request, response) => response.statusCode === 401,
+};
+export const { LimiterModule, Limit, SkipLimits, held } = nestLimiter(
+  defineLimits(attemptsOnNest),
+  nestOptions,
+);
+export const byCaller = ({ ip }: NestRequest) => addressKey(ip);
+@Controller()
+class SignIns {
+  @Get("sign-in")
+  @Limit({ perEmail: ({ query }: express.Request) => `${query["email"]}` })
+  signIn(@Req() request: object, @Query("email") email: string): never {
+    assert.equal(held(request)?.limits.perEmail?.left, 0);
+    throw new UnauthorizedException(email);
+  }
+  @Get("health")
+  @SkipLimits()
+  health(@Req() request: object): string {
+    return `${held(request) === undefined}`;
+  }
+}
+@Module({ imports: [LimiterModule.forRoot({ perCaller: byCaller })], controllers: [SignIns] })
+class AppModule {}
+const nest = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
+await nest.listen(0, "127.0.0.1");
+const found: (number | string)[] = [];
+for (const email of ["ada", "ada", "bob"])
+  found.push((await fetch(`${await nest.getUrl()}/sign-in?email=${email}`)).status);
+found.push(await (await fetch(`${await nest.getUrl()}/health`)).text());
+assert.deepEqual(found, [401, 429, 401, "true"]);
+await nest.close();
 
 const [firstTest] = storeSuite;
 await firstTest?.run(() => ({ stores: [memory()], shared: false }));

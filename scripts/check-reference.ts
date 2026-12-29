@@ -98,6 +98,16 @@ const documented: Readonly<Record<string, Documented>> = {
       type: 'NonNullable<Parameters<ExpressLimiter<{ a: RateLimit<string, "tokens"> }>>[1]>',
     },
   },
+  "nestLimiter()": {
+    options: {
+      type: "NestLimiterOptions<{ a: FailureLimit }>",
+      call: "fromNest.nestLimiter(limits, options)",
+      settings: 'checkOptions(adapterOf(limits), options, "nestLimiter", { failed: () => "" })',
+    },
+  },
+  "@Limit()": {
+    options: { type: 'Exclude<Parameters<NestLimiter<Tokens>["Limit"]>[1], undefined>' },
+  },
   "prometheus()": {
     options: { type: metricsOptions, call: "fromPrometheus.prometheus(new Registry(), options)" },
   },
@@ -204,7 +214,7 @@ function compareArguments(section: Section, declared: readonly Argument[], from:
   const list = declared.map(
     ({ name: argument, mayBeLeftOut }) => argument + (mayBeLeftOut ? "?" : ""),
   );
-  const wanted = `${name}(${list.join(", ")});`;
+  const wanted = `${name}(${list.join(", ")})${name.startsWith("@") ? "" : ";"}`;
   if (call.replace(/^await /, "") !== wanted)
     throw new DocumentationError(`${at}: the call is \`${wanted}\`, and here it is \`${call}\``);
 
@@ -251,6 +261,7 @@ export interface ReferencePackages {
   readonly core: ReferencePackage;
   readonly express: ReferencePackage;
   readonly fastify: ReferencePackage;
+  readonly nestjs: ReferencePackage;
   readonly prometheus: ReferencePackage;
   readonly redis: ReferencePackage;
 }
@@ -354,27 +365,41 @@ export function compareReference(
     );
   const named = Object.entries(pages).find(([page]) => page.endsWith("README.md"))?.[1] ?? "";
   values.push(
-    `everything(${JSON.stringify(titles)}, ${JSON.stringify([...named.matchAll(/`([\w.]+)(?:\(\))?`/g)].map(([, name]) => name))});`,
+    `everything(${JSON.stringify(titles)}, ${JSON.stringify([...named.matchAll(/`(@?[\w.]+)(?:\(\))?`/g)].map(([, name]) => name))});`,
     `codes(${JSON.stringify(titles.filter((title) => /^[A-Z][A-Z_\d]*$/.test(title)))});`,
     `metrics(${JSON.stringify(metrics)});`,
   );
   return { functions, types: writeTypes(types), values: writeValues(packages, values) };
 }
 
+/** On NestJS the limiter comes in four parts, and an app takes each by its name. */
+const PARTS_ON_NEST: Readonly<Record<string, { readonly owner: string; readonly method: string }>> =
+  {
+    "LimiterModule.forRoot": { owner: "NestLimiter.LimiterModule", method: "forRoot" },
+    "@Limit": { owner: "LimitDecorator", method: "" },
+    "@SkipLimits": { owner: "NestLimiter", method: "SkipLimits" },
+    held: { owner: "NestLimiter", method: "held" },
+  };
+
 /** The arguments of a function of any package, and the declarations that they come from. */
 function findDeclaration(
   { title, at }: Section,
-  { core, express, fastify, prometheus, redis }: ReferencePackages,
+  { core, express, fastify, nestjs, prometheus, redis }: ReferencePackages,
 ): [readonly Argument[], Declarations] | undefined {
   const name = title.slice(0, -2);
-  const [owner, method = ""] = name.split(".");
+  const [owner = "", method = ""] = name.split(".");
+  const ofNest = PARTS_ON_NEST[name];
+  if (ofNest !== undefined) {
+    const declared = nestjs.declarations.argumentsOf(ofNest.method, ofNest.owner);
+    return declared && [declared, nestjs.declarations];
+  }
   const framework = at.includes("/express.md:") ? express : fastify;
   const places: [Declarations, string | undefined][] =
     owner === "limits"
       ? [[core.declarations, "Limits"]]
       : owner === "limiter"
         ? [[framework.declarations, framework === express ? "ExpressLimiter" : "FastifyLimiter"]]
-        : [core, express, fastify, prometheus, redis].map(({ declarations }) => [
+        : [core, express, fastify, nestjs, prometheus, redis].map(({ declarations }) => [
             declarations,
             undefined,
           ]);
@@ -447,6 +472,7 @@ const wordsIn = (section: Section, constant: string) => [
 function writeTypes(checks: readonly string[]): string {
   return `import type { ExpressLimiter, ExpressLimiterOptions } from "@limitwell/express";
 import type { FastifyLimiter, FastifyLimiterOptions, HeaderStyle } from "@limitwell/fastify";
+import type { NestLimiter, NestLimiterOptions } from "@limitwell/nestjs";
 import type {
   AddressKeyOptions, Allowed, Block, Burst, Decision, Done, Duration, FailureLimit, FailureOptions, HeldOpen,
   LimitDecision, LimitOptions, LimitState, LimitsOptions, MemoryOptions, Notice, NoticeCode, Observer, Outcome,
@@ -456,6 +482,7 @@ import type { RedisOptions } from "@limitwell/store-redis";
 
 type AbortSignal = import("limitwell").Held["signal"];
 type States = import("limitwell").States<string>;
+type Tokens = { a: RateLimit<string, "tokens"> };
 // What an option may be, without \`undefined\`, and with every list as one that nobody changes.
 type Plain<T> = T extends undefined ? never : T extends readonly (infer Item)[] ? readonly Item[] : T;
 type Fits<A, B> = [Plain<A>] extends [Plain<B>] ? true : false;
@@ -470,13 +497,14 @@ ${checks.join("\n")}
 }
 
 function writeValues(
-  { core, express, fastify, prometheus, redis }: ReferencePackages,
+  { core, express, fastify, nestjs, prometheus, redis }: ReferencePackages,
   checks: readonly string[],
 ): string {
   return `import { inspect } from "node:util";
 import { Registry } from "@prometheus-io/client";
 import * as fromExpress from "${express.name}";
 import * as fromFastify from "${fastify.name}";
+import * as fromNest from "${nestjs.name}";
 import * as fromPrometheus from "${prometheus.name}";
 import * as fromCore from "${core.name}";
 import * as fromRedis from "${redis.name}";
@@ -487,7 +515,7 @@ import { checkOptions } from "${fastify.folder}/parts/http/requests/options.js";
 
 const { addressKey, concurrency, defineLimits, Every, failures, memory, OverLimit, quota, rate, StoreDown } = fromCore;
 const { fastifyLimiter } = fromFastify;
-const exported = { ...fromCore, ...fromExpress, ...fromFastify, ...fromPrometheus, ...fromRedis };
+const exported = { ...fromCore, ...fromExpress, ...fromFastify, ...fromNest, ...fromPrometheus, ...fromRedis };
 const limits = defineLimits({ a: fromCore.rate(1, ${minute}) });
 // Which settings were left out doesn't matter here.
 const readSettings = (limit) => ({ ...readAll(limit, "a"), defaults: undefined });
@@ -537,7 +565,7 @@ function metrics(written) {
 function everything(titles, named) {
   const isFunction = (value) => typeof value === "function" && !/^class\\b/.test(String(value));
   const members = (owner, object) => Object.keys(object).filter((name) => isFunction(object[name])).map((name) => owner + "." + name);
-  const functions = [...Object.keys(exported).filter((name) => isFunction(exported[name])), ...members("limits", limits), ...members("limiter", fastifyLimiter(limits)), "limiter", ...members("limiter", fromExpress.expressLimiter(limits))];
+  const functions = [...Object.keys(exported).filter((name) => isFunction(exported[name])), ...members("limits", limits), ...members("limiter", fastifyLimiter(limits)), "limiter", ...members("limiter", fromExpress.expressLimiter(limits)), ${JSON.stringify(Object.keys(PARTS_ON_NEST)).slice(1, -1)}];
   for (const name of functions)
     if (!titles.includes(name + "()") && !titles.includes(name)) wrong.push("The reference has no entry for " + name + "()");
   for (const name of [...Object.keys(exported), ...functions])

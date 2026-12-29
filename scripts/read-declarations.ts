@@ -63,15 +63,16 @@ export class Declarations {
   }
 
   /**
-   * The arguments of a function, or with `owner` of a method in that interface. When it is declared more than once, an
-   * argument that one of the declarations doesn't have may be left out.
+   * The arguments of a function, or with `owner` of a method in that interface. The owner may also be an object in one, as
+   * in `NestLimiter.LimiterModule`, and with an empty name it is that object which is called. When something is declared
+   * more than once, an argument that one of the declarations doesn't have may be left out.
    */
   argumentsOf(name: string, owner?: string): Argument[] | undefined {
     const text = owner === undefined ? this.#text : this.#membersOf(owner);
     const starts = text.matchAll(
       owner === undefined
         ? new RegExp(`export declare function ${name}(?=[<(])`, "g")
-        : new RegExp(`^ {2}${name}(?=[<(])`, "gm"),
+        : new RegExp(`^ {2,4}(?:readonly )?${name}(?:: )?(?=[<(])`, "gm"),
     );
     const declared = [...starts].map((start) => readArguments(text, start.index + start[0].length));
     const [longest] = declared.toSorted((a, b) => b.length - a.length);
@@ -107,8 +108,12 @@ export class Declarations {
   }
 
   #membersOf(owner: string): string {
-    const start = this.#text.search(new RegExp(`^(?:export )?interface ${owner}\\b`, "m"));
+    const [type, property] = owner.split(".");
+    const start = this.#text.search(new RegExp(`^(?:export )?interface ${type}\\b`, "m"));
     const body = this.#text.indexOf(" {\n", start) + 1;
-    return start === -1 ? "" : insideBracket(this.#text, body);
+    const members = start === -1 ? "" : insideBracket(this.#text, body);
+    if (property === undefined) return members;
+    const object = members.indexOf(` ${property}: {`);
+    return object === -1 ? "" : insideBracket(members, members.indexOf("{", object));
   }
 }

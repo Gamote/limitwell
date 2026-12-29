@@ -1,44 +1,26 @@
 # NestJS
 
 ```sh
-pnpm add limitwell
+pnpm add limitwell @limitwell/nestjs
 ```
+
+The package works with NestJS 12 and 11 (11.0.13 or later), on Express, on Fastify and on NestJS's own platform (12.4.0 or later).
 
 Put your limits into a file of their own:
 
 ```ts
 // limits.ts
-import { concurrency, defineLimits, rate } from "limitwell";
+import { nestLimiter } from "@limitwell/nestjs";
+import { defineLimits, rate } from "limitwell";
 
-export const limits = defineLimits({
+const limits = defineLimits({
   perVisitor: rate(100, { minutes: 1 }),
-  invites: rate(20, { hours: 1 }),
-  exports: concurrency(2),
 });
+
+export const { LimiterModule, Limit, SkipLimits, held } = nestLimiter(limits);
 ```
 
-Check the limit in a guard:
-
-```ts
-// limits.guard.ts
-import { type CanActivate, type ExecutionContext, HttpException, Injectable } from "@nestjs/common";
-import { addressKey } from "limitwell";
-import { limits } from "./limits.js";
-
-@Injectable()
-export class LimitsGuard implements CanActivate {
-  async canActivate(context: ExecutionContext) {
-    const http = context.switchToHttp();
-    const answer = await limits.take({ perVisitor: addressKey(http.getRequest().ip) });
-    if (answer.ok) return true;
-
-    http.getResponse().header("Retry-After", `${answer.retryAfterSeconds ?? 1}`);
-    throw new HttpException("Too many requests", 429);
-  }
-}
-```
-
-And register it for the whole app, in the `providers` of your module:
+And switch them on in your `AppModule`:
 
 <!-- ts
 // app.controller.ts
@@ -48,117 +30,244 @@ export declare class AppController {}
 ```ts
 // app.module.ts
 import { Module } from "@nestjs/common";
-import { APP_GUARD } from "@nestjs/core";
+import { addressKey } from "limitwell";
 import { AppController } from "./app.controller.js";
-import { LimitsGuard } from "./limits.guard.js";
+import { LimiterModule } from "./limits.js";
 
 @Module({
+  imports: [LimiterModule.forRoot({ perVisitor: (request) => addressKey(request.ip) })],
   controllers: [AppController],
-  providers: [{ provide: APP_GUARD, useClass: LimitsGuard }],
 })
 export class AppModule {}
 ```
 
-Each address gets 100 requests in any minute. [`addressKey`](../guides/identify-callers.md#users-and-visitors) turns the address into a caller, so that a visitor with many IPv6 addresses counts once.
+Each address gets 100 requests in any minute, in all modules together. After that, your app answers with status 429, and the header `Retry-After` says when to come back.
 
-To leave your health check out, begin `canActivate` with `if (context.getClass() === HealthController) return true;`, with the name of its controller.
+If your project writes imports without `.js`, as those from NestJS 11 do, leave it out here too. Tests with Jest need [one more line](../guides/test-your-limits.md#with-jest).
 
-The guard is for HTTP. It runs [only for routes that exist](https://docs.nestjs.com/faq/request-lifecycle), and after Nest has read the body. To count every request on Express, use [the middleware](express.md) instead, with `app.use()` in `main.ts`.
+Behind a proxy, `request.ip` is only right if your app [knows that proxy](#behind-a-proxy). For a more reliable address, use [Hopwalk](https://github.com/Gamote/hopwalk/blob/main/docs/frameworks/nestjs.md).
 
 ## Signed-in users
 
-Guards run in the order in which you register them. So put the one that finds the user first:
-
-<!-- ts
-import { APP_GUARD } from "@nestjs/core";
-import { LimitsGuard } from "./limits.guard.js";
-declare class AuthGuard {}
-export { providers };
--->
-```ts
-const providers = [
-  { provide: APP_GUARD, useClass: AuthGuard }, // sets request.user
-  { provide: APP_GUARD, useClass: LimitsGuard },
-];
-```
-
 In `limits.ts`, give users a limit of their own, and visitors a larger number, since a whole office can share one address:
 
-<!-- ts
-import { concurrency, defineLimits, rate } from "limitwell";
--->
 ```ts
-export const limits = defineLimits({
+import { nestLimiter, type NestRequest } from "@limitwell/nestjs";
+import { addressKey, defineLimits, rate, skip } from "limitwell";
+
+const limits = defineLimits({
   perUser: rate(100, { minutes: 1 }),
   perVisitor: rate(600, { minutes: 1 }),
-  invites: rate(20, { hours: 1 }),
-  exports: concurrency(2),
 });
+
+export const { LimiterModule, Limit, SkipLimits, held } = nestLimiter(limits);
+
+// what your guard sets
+interface AppRequest extends NestRequest {
+  user?: { id: string };
+}
+
+export const byUser = ({ user }: AppRequest) => (user ? user.id : skip);
+export const byVisitor = ({ user, ip }: AppRequest) => (user ? skip : addressKey(ip));
 ```
 
-Then choose between them in `LimitsGuard`:
+Look at what your guard really sets. In [NestJS's example for Passport](https://docs.nestjs.com/recipes/passport), the user has a `userId` and no `id`.
+
+`skip` means that the limit isn't for this request. On a route that is only for signed-in users, write `user?.id ?? addressKey(ip)` instead, so that it stays limited if your guard is ever missing there.
+
+The guard that finds the user has to run first. Provide it in your `AppModule`:
 
 <!-- ts
-import type { ExecutionContext } from "@nestjs/common";
-import { addressKey, defineLimits, rate } from "limitwell";
-const limits = defineLimits({ perUser: rate(100, { minutes: 1 }), perVisitor: rate(600, { minutes: 1 }) });
-declare const http: ReturnType<ExecutionContext["switchToHttp"]>;
-export { answer };
+// with-users.ts
+import { type NestRequest, nestLimiter } from "@limitwell/nestjs";
+import { addressKey, defineLimits, rate, skip } from "limitwell";
+
+const limits = defineLimits({
+  perUser: rate(100, { minutes: 1 }),
+  perVisitor: rate(600, { minutes: 1 }),
+});
+
+export const { LimiterModule, Limit } = nestLimiter(limits);
+
+interface AppRequest extends NestRequest {
+  user?: { id: string };
+}
+
+export const byUser = ({ user }: AppRequest) => (user ? user.id : skip);
+export const byVisitor = ({ user, ip }: AppRequest) => (user ? skip : addressKey(ip));
+-->
+
+<!-- ts
+import { type CanActivate, Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { byUser, byVisitor, LimiterModule } from "./with-users.js";
+declare class AuthGuard implements CanActivate {
+  canActivate(): boolean;
+}
 -->
 ```ts
-const { user, ip } = http.getRequest();
-const answer = await limits.take(user ? { perUser: user.id } : { perVisitor: addressKey(ip) });
+@Module({
+  imports: [LimiterModule.forRoot({ perUser: byUser, perVisitor: byVisitor })],
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }], // sets request.user
+})
+export class AppModule {}
+```
+
+If a module of its own provides the guard, import that one above `LimiterModule.forRoot()`. Give the guard no `Scope.REQUEST`, or it runs after the limits.
+
+A guard that stands at a controller or a route runs after the limits for all routes, which don't know the user yet. So let them count everybody by address, as in the first example. Name the user at the controller, and wrap the function in `beforeHandler`:
+
+<!-- ts
+import { type CanActivate, Controller, UseGuards } from "@nestjs/common";
+import { byUser, Limit } from "./with-users.js";
+declare class AuthGuard implements CanActivate {
+  canActivate(): boolean;
+}
+-->
+```ts
+import { beforeHandler } from "@limitwell/nestjs";
+
+@Controller("orders")
+@UseGuards(AuthGuard)
+@Limit({ perUser: beforeHandler(byUser) })
+export class OrdersController {}
+```
+
+If you forget it, your log says [`CALLER_KNOWN_LATER`](../reference/notices.md#caller-known-later). Don't wrap the function for the address too: a request that your guard refuses never gets that far, so nobody would count it.
+
+With [a number for each plan](../guides/offer-plans.md), one limit is enough. Visitors are a plan too:
+
+<!-- ts
+import { nestLimiter } from "@limitwell/nestjs";
+import { addressKey, defineLimits, rate } from "limitwell";
+-->
+```ts
+const limits = defineLimits({
+  perCaller: rate({ visitor: 300, free: 60, paid: 1_000 }, { minutes: 1 }),
+});
+
+export const { LimiterModule } = nestLimiter(limits);
+
+interface AppRequest {
+  ip?: string;
+  user?: { id: string; plan: "free" | "paid" };
+}
+
+export const byCaller = ({ user, ip }: AppRequest) =>
+  user ?? ({ id: addressKey(ip), plan: "visitor" } as const);
 ```
 
 ## One route
 
-Check it at the top of the handler:
+`@Limit` adds a limit to a single route, and `@SkipLimits` leaves a route out:
 
 <!-- ts
-import { Controller, HttpException, Ip, Post } from "@nestjs/common";
-import { addressKey } from "limitwell";
-import { limits } from "./limits.js";
+// all-limits.ts
+import { type NestRequest, nestLimiter } from "@limitwell/nestjs";
+import { addressKey, concurrency, defineLimits, rate } from "limitwell";
+
+export const limits = defineLimits({
+  perVisitor: rate(100, { minutes: 1 }),
+  invites: rate(20, { hours: 1 }),
+  exports: concurrency(2),
+  reports: concurrency(1),
+  perInbox: rate(3, { hours: 1 }),
+});
+
+export const { LimiterModule, Limit, SkipLimits, held } = nestLimiter(limits);
+
+export const byAddress = (request: NestRequest) => addressKey(request.ip);
+-->
+
+<!-- ts
+import { Controller, Get, Post } from "@nestjs/common";
+import { byAddress, Limit, SkipLimits } from "./all-limits.js";
 declare function sendInvite(): Promise<string>;
 -->
 ```ts
 @Controller()
 export class InvitesController {
   @Post("invite")
-  async invite(@Ip() ip: string) {
-    const answer = await limits.take({ invites: addressKey(ip) });
-    if (!answer.ok) throw new HttpException("Too many invites", 429);
+  @Limit({ invites: byAddress })
+  invite() {
     return sendInvite();
+  }
+
+  @Get("health")
+  @SkipLimits()
+  health() {
+    return "ok";
   }
 }
 ```
 
-To send `Retry-After` here too, take `@Res({ passthrough: true }) response: Response` as a second parameter, with the type from `express`, and set it as the guard does.
+In `limits.ts`, add `invites: rate(20, { hours: 1 })` to your limits, and the function that names the caller:
+
+```ts
+import type { NestRequest } from "@limitwell/nestjs";
+import { addressKey } from "limitwell";
+
+export const byAddress = (request: NestRequest) => addressKey(request.ip);
+```
+
+The route has the limits for all routes too. If you want only its own, write both decorators.
+
+Above a controller, they hold for all of its routes. It doesn't matter where they stand among your other decorators.
 
 ## Slow work
 
-`concurrency` limits how much runs at the same time. Wrap the work in `run`, and its place is free again when the work ends. For someone who is signed in, pass their ID, or an office shares the two places:
+`concurrency` limits how much runs at the same time. The place is free again when your handler has ended and its answer is out. For someone who is signed in, pass their ID, or an office shares the two places of `exports: concurrency(2)`:
 
 <!-- ts
-import { Controller, Get, HttpException, Ip } from "@nestjs/common";
-import { addressKey } from "limitwell";
-import { limits } from "./limits.js";
-declare function makeExport(): Promise<string>;
+import { Controller, Get, Req } from "@nestjs/common";
+import { byAddress, held, Limit } from "./all-limits.js";
+declare function makeExport(signal: AbortSignal | undefined): Promise<string>;
 -->
 ```ts
 @Controller()
 export class ExportsController {
   @Get("export")
-  async export(@Ip() ip: string) {
-    const answer = await limits.run({ exports: addressKey(ip) }, () => makeExport());
-    if (!answer.ok) throw new HttpException("Your last exports are still running", 429);
-    return answer.value;
+  @Limit({ exports: byAddress })
+  export(@Req() request: object) {
+    return makeExport(held(request)?.signal);
   }
 }
 ```
 
+The signal stops the work when the caller leaves. Return the promise of your work, as here, so that Limitwell sees when it has ended.
+
+If your handler returns an Observable, its place is free as soon as the caller leaves, because NestJS stops listening then. Work that goes on behind it, such as a query in `from()`, has to stop with the signal too.
+
+The operator `timeout()` in an interceptor gives up on your handler, but doesn't stop it. So its place stays taken for up to 30 seconds. Stop the work itself after some time, such as with `AbortSignal.timeout(5000)`.
+
+## Downloads
+
+A `StreamableFile` and server-sent events keep their place until the last byte is out, or until the caller leaves:
+
+<!-- ts
+import type { Readable } from "node:stream";
+import { Controller, Get } from "@nestjs/common";
+import { byAddress, Limit } from "./all-limits.js";
+declare function readRows(): Readable;
+-->
+```ts
+import { StreamableFile } from "@nestjs/common";
+
+@Controller()
+export class RowsController {
+  @Get("rows")
+  @Limit({ exports: byAddress })
+  rows() {
+    return new StreamableFile(readRows());
+  }
+}
+```
+
+If you write the stream yourself, make it with [`Readable.from`](https://nodejs.org/api/stream.html#streamreadablefromiterable-options). That one closes only when its work has stopped.
+
 ## A login
 
-Call `signIn` from [Protect a login](../guides/protect-a-login.md) in your controller. In the imports that you copy from there, write `.js` in place of `.ts`:
+Call `signIn` from [Protect a login](../guides/protect-a-login.md) in your controller. That guide imports `./users.ts`. Write `./users.js` there, or `./users` in a project from NestJS 11:
 
 <!-- ts
 import { Body, Controller, HttpException, Ip, Post } from "@nestjs/common";
@@ -183,9 +292,11 @@ export class LoginController {
 }
 ```
 
+For other attempts, such as codes from a text message, `@Limit` can count the ones that your route refuses. [`failed`](../reference/nestjs.md#failed) says which they are.
+
 ## Behind a proxy
 
-Tell the platform under Nest which proxy to trust, or all visitors share one count. On Express:
+Tell the platform under NestJS which proxy to trust, or all visitors share one count. On Express:
 
 <!-- ts
 import { NestFactory } from "@nestjs/core";
@@ -194,55 +305,173 @@ import { AppModule } from "./app.module.js";
 -->
 ```ts
 const app = await NestFactory.create<NestExpressApplication>(AppModule);
-app.set("trust proxy", "10.0.0.5"); // your proxy, or "loopback" on the same machine
+app.set("trust proxy", "10.0.0.5"); // the address of your proxy
 ```
 
-On Fastify, pass it on as `new FastifyAdapter({ trustProxy: "10.0.0.5" })`.
+On Fastify, write `new FastifyAdapter({ trustProxy: "10.0.0.5" })`, and on NestJS's own platform `new NodeAdapter({ trustProxy: "10.0.0.5" })`. If the proxy runs on the same machine, its name is `"loopback"`. A range such as `"10.0.0.0/8"` works too.
 
-With `true`, visitors can make up their address, unless your host replaces the header `X-Forwarded-For`. Behind a CDN or several proxies, [Hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right one.
+With `true`, visitors can make up their address, unless [your host replaces the header](../reference/notices.md#framework-trusts-every-proxy). Behind a CDN or several proxies, [Hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) finds the right one.
 
-## Stop when the caller leaves
+## A caller from the body
 
-An export keeps running after its caller has left, and keeps its place. To stop it early on Express, connect two signals:
+NestJS has read the body before it asks the limits, so the function can use it. Your pipes haven't checked it yet:
 
 <!-- ts
-import { Controller, Get, HttpException, Ip, Res } from "@nestjs/common";
-import { addressKey } from "limitwell";
-import { limits } from "./limits.js";
-declare function makeExport(signal: AbortSignal): Promise<string>;
+import { Controller, Post } from "@nestjs/common";
+import { Limit } from "./all-limits.js";
+declare function sendResetMail(): Promise<void>;
 -->
 ```ts
-import { finished } from "node:stream";
-import type { Response } from "express";
+interface ResetRequest {
+  body?: { email?: unknown };
+}
+
+const byInbox = ({ body }: ResetRequest) => String(body?.email).trim().toLowerCase();
 
 @Controller()
-export class ExportsController {
-  @Get("export")
-  async export(@Ip() ip: string, @Res({ passthrough: true }) response: Response) {
-    const left = new AbortController();
-    finished(response, () => left.abort());
-
-    try {
-      const answer = await limits.run(
-        { exports: addressKey(ip) },
-        (held) => makeExport(held.signal),
-        { signal: left.signal },
-      );
-      if (!answer.ok) throw new HttpException("Your last exports are still running", 429);
-      return answer.value;
-    } catch (error) {
-      if (!left.signal.aborted) throw error; // a caller who leaves isn't an error
-    }
+export class PasswordController {
+  @Post("reset-password")
+  @Limit({ perInbox: byInbox })
+  reset() {
+    return sendResetMail();
   }
 }
 ```
 
-## Stop your app
+A file from `FileInterceptor` comes later. Wrap a function that needs it in [`beforeHandler`](../reference/nestjs.md#beforehandler).
 
-Add this class to the `providers` of your module, and call [`app.enableShutdownHooks()`](https://docs.nestjs.com/fundamentals/lifecycle-events#application-shutdown) in `main.ts`:
+## GraphQL
+
+The same limits hold for GraphQL. Those for all routes count a query once, however many fields it asks for. One at a query or a mutation counts each time that somebody uses it, so nobody can try 50 codes in a single request:
 
 <!-- ts
-import { limits } from "./limits.js";
+import { Args, Mutation, Resolver } from "@nestjs/graphql";
+import { byAddress, Limit } from "./all-limits.js";
+declare function sendInvite(email: string): Promise<boolean>;
+-->
+```ts
+@Resolver()
+export class InvitesResolver {
+  @Mutation(() => Boolean, { nullable: true })
+  @Limit({ invites: byAddress })
+  invite(@Args("email") email: string) {
+    return sendInvite(email);
+  }
+}
+```
+
+A refusal is an error of that field. With Apollo, look at its `extensions.status`, which is 429. The `code` beside it says `INTERNAL_SERVER_ERROR`, as for most errors in NestJS. Let the mutation be `nullable`, or one refusal hides from the caller which other invites went out.
+
+A query over a WebSocket has no `request.ip`, so all of these count as one caller. Name the user, or take the address of the connection, which behind a proxy is that of the proxy:
+
+```ts
+import type { IncomingMessage } from "node:http";
+import { addressKey } from "limitwell";
+
+interface GraphqlRequest {
+  ip?: string;
+  extra?: { request: IncomingMessage };
+}
+
+export const byConnection = ({ ip, extra }: GraphqlRequest) =>
+  addressKey(ip ?? extra?.request.socket.remoteAddress);
+```
+
+NestJS asks no guards for a `@ResolveField`. If you limit one, write `fieldResolverEnhancers: ["guards", "interceptors"]` in `GraphQLModule.forRoot()`. Then your other guards run for each such field too.
+
+To let a large query cost more than a small one, [count points](../guides/limit-graphql-queries.md).
+
+## Jobs, messages and WebSockets
+
+`@Limit` is for web requests and GraphQL. At a timed job, a message or an event of a WebSocket it does nothing, and your log says so. Export `limits` from `limits.ts` too, and wrap the work in `run`:
+
+<!-- ts
+import { limits } from "./all-limits.js";
+declare function makeReport(customer: string): Promise<void>;
+declare function MessagePattern(name: string): MethodDecorator;
+declare function Payload(): ParameterDecorator;
+-->
+```ts
+export class ReportsController {
+  @MessagePattern("report")
+  async report(@Payload() { customer }: { customer: string }) {
+    const answer = await limits.run({ reports: customer }, () => makeReport(customer));
+    return { done: answer.ok };
+  }
+}
+```
+
+[Limit the jobs of each customer](../guides/limit-the-jobs-of-each-customer.md) shows what to do with a job that finds no room.
+
+## Several servers
+
+With [Redis](../stores/redis.md), all your servers count together. Create its client in `limits.ts`:
+
+```ts
+import { nestLimiter } from "@limitwell/nestjs";
+import { redis } from "@limitwell/store-redis";
+import { Redis } from "ioredis";
+import { defineLimits, rate } from "limitwell";
+
+const client = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", {
+  socketTimeout: 15_000,
+});
+client.on("error", (error) => console.error("Redis:", error.message || "no connection"));
+
+const limits = defineLimits(
+  { perVisitor: rate(100, { minutes: 1 }) },
+  { store: redis(client, { app: "shop" }) },
+);
+
+export const { LimiterModule, Limit, SkipLimits, held } = nestLimiter(limits);
+```
+
+Your limits are made when this file is loaded, before NestJS has a `ConfigService`. If the address of your Redis stands in a `.env` file, let the command that starts your app read it: `nest start --env-file .env`, or `node --env-file=.env dist/main.js`.
+
+## What isn't counted
+
+NestJS asks your limits when it has found the route and your user. So a request for an address that doesn't exist isn't counted, and neither is one with broken JSON. The same goes for a GraphQL query that reaches none of your resolvers, such as one with a mistake or one that only reads the schema.
+
+If somebody floods you with those, put [the package for Express](express.md) in front, which counts everything that arrives. Give it a limit of its own:
+
+<!-- ts
+import { expressLimiter } from "@limitwell/express";
+import { NestFactory } from "@nestjs/core";
+import { addressKey, defineLimits, rate } from "limitwell";
+import { AppModule } from "./app.module.js";
+-->
+```ts
+// main.ts
+const everything = expressLimiter(defineLimits({ perAddress: rate(1_000, { minutes: 1 }) }));
+
+const app = await NestFactory.create(AppModule);
+app.use(everything({ perAddress: (req) => addressKey(req.ip) }));
+await app.listen(3000);
+```
+
+On Fastify, [its own package](fastify.md) does the same:
+
+<!-- ts
+import { fastifyLimiter } from "@limitwell/fastify";
+import { NestFactory } from "@nestjs/core";
+import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
+import { addressKey, defineLimits, rate } from "limitwell";
+import { AppModule } from "./app.module.js";
+-->
+```ts
+const everything = fastifyLimiter(defineLimits({ perAddress: rate(1_000, { minutes: 1 }) }));
+
+const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
+await app.register(everything, { perAddress: (request) => addressKey(request.ip) });
+await app.listen(3000);
+```
+
+## Stop your app
+
+Add this class to the `providers` of your `AppModule`, and call [`app.enableShutdownHooks()`](https://docs.nestjs.com/fundamentals/lifecycle-events#application-shutdown) in `main.ts`:
+
+<!-- ts
+import { limits } from "./all-limits.js";
 -->
 ```ts
 import { Injectable, type OnApplicationShutdown } from "@nestjs/common";
@@ -255,10 +484,11 @@ export class CloseLimits implements OnApplicationShutdown {
 }
 ```
 
-When your platform stops the app, Nest answers the open requests first, and then closes the limits. On Fastify, give `app.listen` [an address](fastify.md#stop-your-app) too, or it breaks some of them off.
+When your platform stops the app, NestJS answers the open requests first, and then closes the limits. On Fastify, give `app.listen` [an address](fastify.md#stop-your-app) too, or it breaks some of them off.
 
 ## Go further
 
-- [Limit an AI chat](../guides/limit-an-ai-chat.md) that streams its answers
+- [See all options](../reference/nestjs.md#nestlimiter), such as [your own answer](../reference/nestjs.md#refuse) to a refused caller
+- [Switch to Limitwell](../guides/switch-to-limitwell.md#1-write-your-limits) from `@nestjs/throttler`
 - [Test your limits](../guides/test-your-limits.md)
 - [Go to production](../guides/go-to-production.md) with a short checklist

@@ -26,7 +26,8 @@
               "**/rolldown.config.ts",
               "**/vitest.config.ts",
               "**/packages/express/src/**",
-              "**/packages/fastify/src/**"
+              "**/packages/fastify/src/**",
+              "**/packages/nestjs/src/**"
             ]
           }
         },
@@ -83,6 +84,10 @@
     {
       "includes": ["**/*.test.ts", "**/test/**"],
       "linter": { "rules": { "style": { "noExcessiveLinesPerFile": "off" } } }
+    },
+    {
+      "includes": ["**/packages/nestjs/**", "**/packages/tests/test/consumer/**"],
+      "javascript": { "parser": { "unsafeParameterDecoratorsEnabled": true } }
     },
     {
       "includes": ["**/*.test-d.ts"],

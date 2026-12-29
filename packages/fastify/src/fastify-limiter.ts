@@ -1,4 +1,5 @@
 import {
+  belongsInLog,
   checkCallers,
   checkOptions,
   findAdapter,
@@ -17,7 +18,6 @@ import {
   LimitError,
   type LimitMap,
   type Limits,
-  NoConnection,
   type Notice,
   NoticeCode,
 } from "limitwell";
@@ -216,27 +216,9 @@ function reportNoRoutes(adapter: Adapter, named: readonly string[]): void {
     });
 }
 
-/**
- * Fastify writes an error out only under `err`, with the line of the app that threw it. Nothing threw when a connection is
- * lost: the trace would lead into Limitwell and the client of the store, and the message says why already. Nor does an
- * error belong in a log that repeats an address with its password, as those of `fetch` and `new URL` do.
- */
+/** Fastify writes an error out only under `err`. */
 function writeToLog({ log }: FastifyInstance, { message, error, ...about }: Notice): void {
-  const isLost = error instanceof NoConnection;
-  const hasTrace = error !== undefined && !isLost && !mayHoldPassword(error);
-  log.warn({ limitwell: about, ...(hasTrace ? { err: error } : {}) }, message);
-}
-
-/** Does an address with an `@` stand anywhere in it, also in its fields and causes? */
-function mayHoldPassword(error: unknown): boolean {
-  // An `import` would make Node load about ten more of its own modules at the start of every app.
-  const { inspect } = process.getBuiltinModule("node:util");
-  const words = inspect(error, { depth: 10 }).split(/\s/);
-  return words.some((word) => {
-    // Not the `file:///` of a trace.
-    const from = word.search(/(?<!\/)\/\/(?!\/)/);
-    return from !== -1 && word.includes("@", from);
-  });
+  log.warn({ limitwell: about, ...(belongsInLog(error) ? { err: error } : {}) }, message);
 }
 
 /** Without one, the log of Fastify has no level, and all its functions are the same one, which does nothing. */

@@ -52,6 +52,17 @@ Everything by name. Each function has an entry with its arguments, their default
 | [`limiter()`](express.md#limiter)               | Limits every route below it, or one route          |
 | [`limiter.held()`](express.md#limiterheld)      | Gives you what a request holds, such as its signal |
 
+## For NestJS
+
+| Name                                                        | What it does                                       |
+| ----------------------------------------------------------- | -------------------------------------------------- |
+| [`nestLimiter()`](nestjs.md#nestlimiter)                    | Makes your limiter for NestJS, in four parts       |
+| [`LimiterModule.forRoot()`](nestjs.md#limitermoduleforroot) | Limits every route of your app                     |
+| [`@Limit()`](nestjs.md#limit)                               | Adds limits to one route, or to a controller       |
+| [`@SkipLimits()`](nestjs.md#skiplimits)                     | Leaves a route without limits                      |
+| [`held()`](nestjs.md#held)                                  | Gives you what a request holds, such as its signal |
+| [`beforeHandler()`](nestjs.md#beforehandler)                | Checks a limit right before the handler            |
+
 ## Constants
 
 `OverLimit.LOG_ONLY` and `"LOG_ONLY"` are the same. With the constant, your editor explains each value.

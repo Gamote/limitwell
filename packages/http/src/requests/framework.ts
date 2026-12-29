@@ -1,4 +1,4 @@
-import type { AddressSource, ProxySetting } from "../callers/watch-address.js";
+import type { AddressSource } from "../callers/watch-address.js";
 
 /** What an app of this framework writes, for errors and notices. */
 export interface Advice {
@@ -8,8 +8,8 @@ export interface Advice {
   readonly refuse: string;
   /** What sends an answer. */
   readonly send: string;
-  /** What to do when a function for the cost reads the body, which isn't there yet. */
-  readonly bodyFirst: string;
+  /** What to do when a function for the cost reads what isn't there yet. */
+  readonly costNeedsMore: string;
   /** What to do when a sign-in runs after the check. Absent where nothing of a request can tell. */
   readonly signInFirst?: string;
   /** What to do when a password is checked before the limit. Absent where nothing of a request can tell. */
@@ -30,6 +30,13 @@ export interface UnseenEnd {
   readonly callerLeft: boolean;
 }
 
+/** The answer to a request that was refused, to be sent as JSON of this type. */
+export interface Refusal {
+  readonly status: number;
+  readonly type: string;
+  readonly body: Readonly<Record<string, unknown>>;
+}
+
 /**
  * What a framework does for a request. `request` and `reply` are its own: here they are only handed on, to it and to the
  * functions of the app.
@@ -42,13 +49,12 @@ export interface Framework {
   readAddress(request: object): string | undefined;
   /** Where that address comes from. */
   readAddressSource(request: object): AddressSource;
-  readonly proxySetting: ProxySetting;
   /** Does the address lead nowhere? */
   isNotFound(request: object): boolean;
   /** Without a value the header goes. */
   setHeader(reply: object, name: string, value?: string | number): void;
-  /** Sends this text as it is. Nothing of the app that writes other answers may change it. */
-  send(reply: object, answer: { status: number; type: string; body: string }): void;
+  /** Sends a refusal. */
+  send(reply: object, answer: Refusal): void;
   /**
    * Hands an error to whatever answers errors in this app. It must not throw, since it is also called while no function of
    * the framework runs: when the caller of a slow body has left, or the store fails for it.

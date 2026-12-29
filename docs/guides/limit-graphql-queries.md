@@ -105,6 +105,8 @@ const server = new ApolloServer<{ userId: string }>({
 });
 ```
 
+In NestJS, give the same plugin to `GraphQLModule.forRoot()`, in `plugins`. It runs before your guards, so find the user in the `context` function.
+
 ### GraphQL Yoga
 
 <!-- ts

@@ -203,7 +203,7 @@ export class LimitedRequest implements Surroundings, Origin {
   }
 
   isDetached(): boolean {
-    return this.limiter.framework.readAddressSource(this.request).isDetached;
+    return this.limiter.framework.readAddressSource(this.request).whyDetached !== undefined;
   }
 
   /** Whoever is named by nobody counts by address too. */
@@ -215,8 +215,7 @@ export class LimitedRequest implements Surroundings, Origin {
     const isByAddress = (one: unknown) =>
       isSameCaller(one, address) || isSameCaller(one, undefined) || isSameCaller(one, plain);
     if (!Object.values(who).some(isByAddress)) return;
-    const source = framework.readAddressSource(request);
-    watchAddress(adapter, address, { source, setting: framework.proxySetting });
+    watchAddress(adapter, address, framework.readAddressSource(request));
   }
 
   #askOnly(limits: readonly RouteLimit[], named: NamedCallers): MayGoOn {

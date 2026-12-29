@@ -76,7 +76,7 @@ Behind a proxy, every connection comes from the proxy, which passes the visitor'
 | Your own proxy | Every visitor has their own count                     |
 | Everyone       | Visitors can make up an address and have no limit     |
 
-If the proxy runs on the same machine as your app, trust `"loopback"`. Fastify and Express know this word, and it covers both `127.0.0.1` and `::1`.
+If the proxy runs on the same machine as your app, trust `"loopback"`. Fastify, Express and NestJS know this word, and it covers both `127.0.0.1` and `::1`.
 
 The proxy has to set the header itself. nginx passes on whatever a visitor sends, [unless you add this line](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header):
 

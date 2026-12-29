@@ -39,6 +39,11 @@ type JsonWebKey = import("node:crypto").webcrypto.JsonWebKey;
 declare module "bun:sqlite" {
   export class Database {}
 }
+declare module "@nestjs/graphql" {
+  export function Resolver(): ClassDecorator;
+  export function Mutation(type: () => unknown, options?: { nullable?: boolean }): MethodDecorator;
+  export function Args(name: string): ParameterDecorator;
+}
 declare module "@apollo/server" {
   import type { DocumentNode, GraphQLSchema } from "graphql";
   interface Operation<Context> {
@@ -345,6 +350,28 @@ function checkCode({ target }: Installed): void {
   }
 }
 
+/**
+ * With `"module": "commonjs"`, as in a NestJS project from before the summer of 2025, TypeScript looks for `types` in the
+ * manifest and doesn't read `exports`.
+ */
+function compileWithOldSettings(app: string, packages: readonly string[]): void {
+  const folder = path.join(app, "old-settings");
+  mkdirSync(folder);
+  const lines = packages.map((name, i) => `export * as from${i} from "${name}";`);
+  writeFileSync(path.join(folder, "app.ts"), lines.join("\n"));
+  const compilerOptions = {
+    target: "ES2023",
+    module: "commonjs",
+    skipLibCheck: true,
+    noEmit: true,
+  };
+  writeFileSync(
+    path.join(folder, "tsconfig.json"),
+    JSON.stringify({ compilerOptions: { ...compilerOptions, types: [] }, files: ["app.ts"] }),
+  );
+  run(process.execPath, [oldestTsc, "-p", folder], app);
+}
+
 /** A bundler leaves out what an app doesn't use, but not what runs when a file is loaded. */
 function checkWhatIsLeftOut(app: string): void {
   const file = path.join(app, "small.js");
@@ -380,6 +407,7 @@ function writeReferenceChecks(app: string, installed: ReadonlyMap<string, Instal
       core: find("limitwell"),
       express: find("@limitwell/express"),
       fastify,
+      nestjs: find("@limitwell/nestjs"),
       prometheus: find("@limitwell/metrics-prometheus"),
       redis: find("@limitwell/store-redis"),
     },
@@ -412,6 +440,8 @@ function check(work: string): { packages: number; examples: number; functions: n
         moduleResolution: "NodeNext",
         types: ["node"],
         strict: true,
+        // NestJS is built on decorators in the form that TypeScript had before the standard.
+        experimentalDecorators: true,
         declaration: true,
         outDir: "out",
         rootDir: "src",
@@ -432,8 +462,6 @@ function check(work: string): { packages: number; examples: number; functions: n
         noEmit: true,
         rootDir: ".",
         lib: ["ES2024"],
-        // NestJS is built on decorators in the form that TypeScript had before the standard.
-        experimentalDecorators: true,
         // Node runs a .ts file as it is, and then imports name the file with this ending.
         allowImportingTsExtensions: true,
         // The alias that a new Next.js app has.
@@ -451,6 +479,7 @@ function check(work: string): { packages: number; examples: number; functions: n
       throw new PackageCheckError(`${error.message}\n${unnameable}`);
     throw error;
   }
+  compileWithOldSettings(app, packages);
   // Without any file to compile, the compiler reports an error.
   if (examples > 0) run(process.execPath, [tsc, "-p", path.join(app, "examples")], app);
   run(process.execPath, [path.join(app, "reference.js")], app);

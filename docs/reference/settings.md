@@ -255,7 +255,7 @@ With a `perCaller` above 1,000 and no `total`, `total` is the same number.
 At a limit for [`everyone`](#everyone-and-skip), all wait in one line:
 
 - The caller is whoever the call names at its other limits. In `{ perUser: "ada", model: everyone }` that is Ada.
-- If a call names an address and a user, both together count as one caller. To count by the user alone, write `callerFrom: "perUser"` beside `maxWaiting`. On Fastify, all limits of a request count as one call, also those for all routes.
+- If a call names an address and a user, both together count as one caller. To count by the user alone, write `callerFrom: "perUser"` beside `maxWaiting`. On Fastify and in NestJS, all limits of a request count as one call, also those for all routes.
 - Without `perCaller`, one caller can fill the line.
 - With `takeTurns: true`, beside `maxWaiting`, callers take turns, one request each. Whoever comes new has their turn in the next round. Without it, they stand in the order in which they came.
 - `total` for `concurrency` is twice its size there, at least 10 and at most 1,000, and never less than `perCaller`.
@@ -373,7 +373,7 @@ console.log(addressKey("2001:db8:1:2:3:4:5:6")); // ip:2001:db8:1:2:0:0:0:0/64
 
 Returns a `string`. An IPv6 address counts by its network, because one caller has a great many addresses there. A home can have [many networks](../guides/identify-callers.md#users-and-visitors).
 
-Text that is no address always gives the same caller. So nobody gets around a limit by sending nonsense. Your log says so only with the packages for Fastify and Express.
+Text that is no address always gives the same caller. So nobody gets around a limit by sending nonsense. Your log says so only with a package for your framework.
 
 Throws a [`LimitError`](notices.md#mistakes-at-the-start) for an `ipv6Prefix` that can't work, and never for an address.
 

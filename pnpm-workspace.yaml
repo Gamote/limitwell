@@ -13,6 +13,7 @@ catalog:
   "@nestjs/common": ^12.7.6
   "@nestjs/core": ^12.7.6
   "@nestjs/platform-express": ^12.7.6
+  "@nestjs/platform-fastify": ^12.7.6
   "@prometheus-io/client": ^0.16.1
   "@types/express": ^5.0.6
   # For apps that stay on Express 4, only for the tests of our types.
@@ -37,6 +38,8 @@ catalog:
   ioredis: ^6.2.0
   iovalkey: ^0.4.0
   redis: ^6.4.0
+  reflect-metadata: ^0.2.2
+  rxjs: ^7.8.2
   typescript: ^7.0.2
   # The oldest TypeScript that our packages promise to work with. Only the check of the packages runs it.
   typescript-5.6: npm:typescript@~5.6.3
@@ -55,3 +58,5 @@ allowBuilds:
   # msgpackr-extract compiles a faster way to read messages for BullMQ, which reads them without it too. Only the
   # examples of the documentation are checked against BullMQ, and nothing here runs it.
   msgpackr-extract: false
+  # It only warns about how the version of protobufjs is written in a package.json. Only the tests with GraphQL use it.
+  "@apollo/protobufjs": false

@@ -87,6 +87,16 @@ describe("a caller", () => {
     expect(notices[0]?.message).toContain("all requests without a name count as one caller");
   });
 
+  it.each([{}, { id: undefined }, { id: "" }, ["ada"]])(
+    "is missing when it is %j, and the notice says that it is the `id`",
+    async (who) => {
+      const { take, notices } = openLimits();
+      await take({ perUser: who });
+      expect(notices.map(({ code }) => code)).toEqual(["CALLER_MISSING"]);
+      expect(notices[0]?.message).toContain("has no usable `id`");
+    },
+  );
+
   it.each(["undefined", "user:undefined", "[object Object]"])(
     "that is called %s counts under that name, and is reported beside one that is missing",
     async (name) => {

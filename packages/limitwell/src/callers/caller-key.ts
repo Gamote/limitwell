@@ -91,7 +91,7 @@ export function knowCaller(
     return { key: names.everyone, isNamed: true, isEveryone: true, problem: undefined };
   if (!isCallerId(id)) {
     ignoreCaller(who);
-    return knowNameless(names, nameless);
+    return knowNameless(who, names, nameless);
   }
   const name = String(id);
   const problem = findMistake(name)?.(name);
@@ -116,7 +116,8 @@ function readId(who: unknown): unknown {
   return typeof who === "object" && who !== null ? (who as { readonly id?: unknown }).id : who;
 }
 
-function knowNameless(names: CallerNames, nameless?: () => unknown): KnownCaller {
+function knowNameless(who: unknown, names: CallerNames, nameless?: () => unknown): KnownCaller {
+  const isObject = typeof who === "object" && who !== null;
   const said = nameless?.();
   const address = typeof said === "string" ? said : undefined;
   return {
@@ -125,7 +126,7 @@ function knowNameless(names: CallerNames, nameless?: () => unknown): KnownCaller
     isEveryone: false,
     problem: {
       code: NoticeCode.CALLER_MISSING,
-      message: `nobody was named, so ${address === undefined ? "all requests without a name count as one caller" : "the address counts instead"}. Name a caller, or write \`skip\` when this limit isn't for this one`,
+      message: `${isObject ? "the object that names the caller has no usable `id`" : "nobody was named"}, so ${address === undefined ? "all requests without a name count as one caller" : "the address counts instead"}. Name a caller, or write \`skip\` when this limit isn't for this one`,
     },
   };
 }

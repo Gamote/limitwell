@@ -39,6 +39,28 @@ From [`express-rate-limit`](https://github.com/express-rate-limit/express-rate-l
 | `store`                            | [A store](../stores/README.md)                                                                                                                                                                |
 | `passOnStoreError: true`           | [`whenStoreDown: StoreDown.ALLOW`](../reference/settings.md#whenstoredown). By default each server counts alone                                                                               |
 
+From [`@nestjs/throttler`](https://github.com/nestjs/throttler), for the [package for NestJS](../frameworks/nestjs.md):
+
+| You have                                         | You write                                                                                                            |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `{ limit: 100, ttl: 60_000 }`                    | `rate(100, { minutes: 1 })`                                                                                          |
+| `ThrottlerModule.forRoot()` and `ThrottlerGuard` | `LimiterModule.forRoot()`, with the function that names the caller                                                   |
+| `getTracker`                                     | That function, such as `(request) => addressKey(request.ip)`. If yours asks a database, do that in a guard before it |
+| `@Throttle()`                                    | A second limit with [`@Limit()`](../frameworks/nestjs.md#one-route)                                                  |
+| `@SkipThrottle()`                                | `@SkipLimits()`, which leaves out all limits                                                                         |
+| Several throttlers with names                    | A limit for each name, all in `LimiterModule.forRoot()`                                                              |
+| `@SkipThrottle({ short: true })`                 | `@Limit({ short: () => skip })`                                                                                      |
+| `limit` as a function                            | [A function](offer-plans.md#a-number-for-each-customer). Load the number first                                       |
+| `skipIf`                                         | [`skip`](../limits/several-limits.md#leave-someone-out) as the caller                                                |
+| `blockDuration`, by default as long as `ttl`     | [`block`](../limits/blocks.md), if you want one. Without it, callers get in again as soon as there is room           |
+| `errorMessage`                                   | [`refuse`](../reference/nestjs.md#refuse)                                                                            |
+| `X-RateLimit-*` headers                          | [`headers: true`](../reference/nestjs.md#headers), since they are off by default. No name stands at their end        |
+| `storage`                                        | [A store](../stores/README.md)                                                                                       |
+| `forRootAsync`                                   | Nothing. [Read the address of your Redis](../frameworks/nestjs.md#several-servers) from the environment              |
+| A guard of your own for GraphQL                  | Nothing. [The same limits hold there](../frameworks/nestjs.md#graphql)                                               |
+
+The throttler counts each route by itself, and Limitwell counts all routes together. So choose a larger number for all routes, and give a route that needs a small one its own limit. That route has the general limit too. To leave it out, write `@SkipLimits()` beside `@Limit()`.
+
 From [`rate-limiter-flexible`](https://github.com/animir/node-rate-limiter-flexible):
 
 | You have                           | You write                                                                                             |
@@ -66,9 +88,11 @@ export const limits = defineLimits({
 });
 ```
 
+In NestJS, a guard that your `AppModule` provides runs before Limitwell, which then never sees what `ThrottlerGuard` refuses. So provide that guard in a module of its own, and import this one below `LimiterModule.forRoot()`.
+
 After a busy day, compare [who Limitwell would refuse](watch-your-limits.md#who-was-refused) with what your old limiter did.
 
-A few more refusals are normal. The three packages start again from zero when a minute is over, so someone can send 99 requests at its end and 100 right after. Limitwell never lets [more than 100 through in any 60 seconds](../limits/rate.md#what-the-number-means).
+A few more refusals are normal. Most of these packages start again from zero when a minute is over, so someone can send 99 requests at its end and 100 right after. Limitwell never lets [more than 100 through in any 60 seconds](../limits/rate.md#what-the-number-means).
 
 If one address has nearly all refusals, it's probably your proxy. [Tell your app to trust it](identify-callers.md#ip-addresses).
 

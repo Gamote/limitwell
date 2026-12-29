@@ -1,0 +1,102 @@
+{
+  "name": "@limitwell/nestjs",
+  "version": "0.0.0",
+  "description": "Rate limits, failed attempts and open requests for each caller of a NestJS app, in memory or Redis.",
+  "keywords": [
+    "nestjs",
+    "nest",
+    "guard",
+    "decorator",
+    "graphql",
+    "rate-limit",
+    "rate-limiter",
+    "rate-limiting",
+    "ratelimit",
+    "throttle",
+    "throttler",
+    "concurrency",
+    "concurrency-limit",
+    "brute-force",
+    "redis",
+    "valkey",
+    "typescript"
+  ],
+  "homepage": "https://github.com/Gamote/limitwell#readme",
+  "bugs": {
+    "url": "https://github.com/Gamote/limitwell/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gamote/limitwell.git",
+    "directory": "packages/nestjs"
+  },
+  "license": "MIT",
+  "author": "David Gamote",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && rolldown -c ../../rolldown.config.ts",
+    "prepack": "pnpm build",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^11.0.13 || ^12.0.0",
+    "@nestjs/core": "^11.0.13 || ^12.0.0",
+    "@nestjs/platform-node": "^12.4.0",
+    "limitwell": "workspace:^",
+    "rxjs": "^7.1.0"
+  },
+  "peerDependenciesMeta": {
+    "@nestjs/platform-node": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@apollo/server": "^5.5.5",
+    "@as-integrations/express5": "^1.1.2",
+    "@as-integrations/fastify": "^3.1.0",
+    "@limitwell/http": "workspace:*",
+    "@nestjs/apollo": "^14.3.0",
+    "@nestjs/common": "catalog:",
+    "@nestjs/core": "catalog:",
+    "@nestjs/graphql": "^14.3.0",
+    "@nestjs/platform-express": "catalog:",
+    "@nestjs/platform-fastify": "catalog:",
+    "@nestjs/platform-node": "^12.7.6",
+    "@types/express": "catalog:",
+    "@types/node": "catalog:",
+    "express": "catalog:",
+    "fastify": "catalog:",
+    "graphql": "^16.15.0",
+    "limitwell": "workspace:*",
+    "reflect-metadata": "catalog:",
+    "rxjs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

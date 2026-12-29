@@ -13,6 +13,11 @@ const KEPT_OF_A_BODY = 1_048_576;
 
 type RawMethod = (...all: unknown[]) => unknown;
 
+interface Listener {
+  readonly tell: () => void;
+  next: Listener | undefined;
+}
+
 /**
  * A request and its answer: how far they are, and whether somebody still waits. All limiters of an app look at the same
  * one.
@@ -37,7 +42,8 @@ export class Exchange {
   readonly #response: ServerResponse;
   #streams: SentStreams | undefined;
   /** Not a list. V8 may keep a list past its request, and with it everything that the list leads to. */
-  #whenChanged: (() => void) | undefined;
+  #firstListener: Listener | undefined;
+  #lastListener: Listener | undefined;
   #isWatching = false;
   #isListening = false;
   #hasLeft = false;
@@ -53,6 +59,7 @@ export class Exchange {
   #wasStopped = false;
   #isRefusedByFramework = false;
   #hasTimedOut = false;
+  #isHandlerLost = false;
   #handlerOutlastedCaller = false;
   #isHandlerThrough = false;
   /** How many limiters hold something for the request. */
@@ -123,6 +130,11 @@ export class Exchange {
     return this.#wasStopped;
   }
 
+  /** Does a status of 500 stand for any error, also for one of which the app makes a refusal later? */
+  get mayHideRefusal(): boolean {
+    return false;
+  }
+
   /** The caller left, and no answer ever came. Does an attempt count as failed then? */
   get isSilenceFailure(): boolean {
     return true;
@@ -141,6 +153,11 @@ export class Exchange {
   /** The framework has answered because the app took too long. A hook or a parser may still be at work. */
   get hasTimedOut(): boolean {
     return this.#hasTimedOut;
+  }
+
+  /** The framework waits for the handler no longer. It may go on, and nobody will see it end. */
+  get isHandlerLost(): boolean {
+    return this.#isHandlerLost;
   }
 
   /** The handler was still at work when its caller left, and has ended since. */
@@ -183,7 +200,7 @@ export class Exchange {
 
   startHolding(): void {
     this.#holding += 1;
-    if (this.#holding === 1) this.#response.on("pipe", (stream) => this.streams.watchPiped(stream));
+    if (this.#holding === 1) this.#response.on("pipe", (stream) => this.watchPiped(stream));
   }
 
   stopHolding(): void {
@@ -203,17 +220,18 @@ export class Exchange {
     else if (isStream(payload)) this.watch();
   }
 
+  /** This stream goes into the answer now. */
+  protected watchPiped(stream: Readable): void {
+    this.streams.watchPiped(stream);
+  }
+
   /** Calls from now on whenever something of this has changed, also when the connection closes. */
   onChange(listener: () => void): void {
     this.#listen();
-    const before = this.#whenChanged;
-    this.#whenChanged =
-      before === undefined
-        ? listener
-        : () => {
-            before();
-            listener();
-          };
+    const added: Listener = { tell: listener, next: undefined };
+    if (this.#lastListener === undefined) this.#firstListener = added;
+    else this.#lastListener.next = added;
+    this.#lastListener = added;
   }
 
   /**
@@ -236,6 +254,11 @@ export class Exchange {
     this.#isHandlerThrough = true;
     // It may have changed the status while its stream was on the way.
     if (this.#unseenStatus !== undefined) this.#unseenStatus = this.status;
+  }
+
+  loseHandler(): void {
+    this.#isHandlerLost = true;
+    this.tell();
   }
 
   /** The framework was given an error to answer with, of its own or of the app. */
@@ -338,7 +361,7 @@ export class Exchange {
 
   /** To be called whenever something has changed that only the framework sees. */
   protected tell(): void {
-    this.#whenChanged?.();
+    for (let one = this.#firstListener; one !== undefined; one = one.next) one.tell();
   }
 
   #listen(): void {

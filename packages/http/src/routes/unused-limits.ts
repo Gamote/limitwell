@@ -14,7 +14,7 @@ export function findUnusedLimits(adapter: Adapter): UnusedLimits {
 }
 
 /** Finds the limits that limit nothing: no route has them, and the app doesn't ask them by itself. */
-class UnusedLimits {
+export class UnusedLimits {
   readonly #adapter: Adapter;
   readonly #named = new Set<string>();
   #timer: NodeJS.Timeout | undefined;

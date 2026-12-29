@@ -21,7 +21,7 @@ export function reportUnlimitedFailure(
     code: NoticeCode.FAILURE_NOT_LIMITED,
     limit: limit.name,
     route: framework.routeName(request),
-    message: `a hook refused this attempt before the limit was asked, so guesses are not limited here. ${whatToDo}`,
+    message: `this attempt was refused before the limit was asked, so guesses are not limited here. ${whatToDo}`,
   });
 }
 

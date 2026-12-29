@@ -16,6 +16,7 @@
     "noUncheckedIndexedAccess": true,
     "noUncheckedSideEffectImports": true,
     "erasableSyntaxOnly": true,
+    "experimentalDecorators": true,
     "skipLibCheck": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,

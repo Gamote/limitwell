@@ -128,7 +128,7 @@ export class OpenWork {
     const { refusedAttempts } = route;
     if (refusedAttempts === undefined || exchange.callerLeft) return;
     if (exchange.wasRefused || exchange.isRefusedByFramework) return;
-    if (refusedAttempts.add(exchange.status, failed))
+    if (refusedAttempts.add(exchange.status, failed, exchange.mayHideRefusal))
       reportMissedFailures(limiter, request, refusedAttempts);
   }
 
@@ -156,7 +156,7 @@ export class OpenWork {
     const { handler, isGivenUp, isStreamGivenUp } = this.#end;
     if (!route.isSeen || isStreamGivenUp) return true;
     const mayGoOn = isGivenUp || (handler?.mayGoOn && !exchange.isAnswered);
-    return exchange.callerLeft && mayGoOn === true;
+    return (exchange.callerLeft || exchange.isHandlerLost) && mayGoOn === true;
   }
 
   #reportUnseenEnd(): void {

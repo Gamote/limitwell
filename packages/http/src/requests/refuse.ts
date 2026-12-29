@@ -24,13 +24,16 @@ export async function refuse(
   const answer = describeRefusal(refused, findRefusing(adapter, refused.limit));
   const { status, retryAfter, sentence, about } = answer;
   if (retryAfter !== undefined) framework.setHeader(reply, "retry-after", retryAfter);
-  const [type, body] = options.usesProblemDetails
-    ? ["application/problem+json", describeProblem(answer)]
-    : [
-        "application/json; charset=utf-8",
-        { statusCode: status, error: STATUS_CODES[status], message: sentence, ...about },
-      ];
-  framework.send(reply, { status, type, body: JSON.stringify(body) });
+  framework.send(
+    reply,
+    options.usesProblemDetails
+      ? { status, type: "application/problem+json", body: describeProblem(answer) }
+      : {
+          status,
+          type: "application/json; charset=utf-8",
+          body: { statusCode: status, error: STATUS_CODES[status], message: sentence, ...about },
+        },
+  );
 }
 
 /** Given no error, or a word such as "route", some frameworks go on to a handler. */

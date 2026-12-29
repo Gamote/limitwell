@@ -35,9 +35,9 @@ test("the fourth request in a minute is refused", async (t) => {
 });
 ```
 
-In your own tests, build your app with new limits, such as `buildApp(makeLimits())`, and send it requests in place of `take`.
+In your own tests, build your app with new limits, such as `buildApp(makeLimits())`, and send it requests in place of `take`. In NestJS, [clear the counts](#in-nestjs) instead.
 
-Limitwell reads the time from `Date.now()`. In Vitest, move it with `vi.useFakeTimers({ toFake: ["Date"] })` and `vi.setSystemTime()`.
+Limitwell reads the time from `Date.now()`. In Vitest, move it with `vi.useFakeTimers({ toFake: ["Date"] })` and `vi.setSystemTime()`. In Jest, use `jest.spyOn(Date, "now").mockReturnValue(later)`.
 
 ## Slow work
 
@@ -88,6 +88,35 @@ export const limits = defineLimits(
 ```
 
 It takes two variables, so that a single mistake can't switch your limits off in production.
+
+## In NestJS
+
+`@Limit` belongs to the limits in your `limits.ts`, so every app that your tests build counts with the same ones. Export `limits` from that file too, and clear the counts before each test:
+
+<!-- ts
+import { addressKey, defineLimits, rate } from "limitwell";
+const limits = defineLimits({ invites: rate(20, { hours: 1 }) });
+declare function beforeEach(fn: () => Promise<void>): void;
+-->
+```ts
+beforeEach(async () => {
+  await limits.reset({ invites: addressKey("127.0.0.1") });
+});
+```
+
+Name the caller as your own function does, here with `addressKey`. With another name, `reset` finds nothing to clear and answers `false`.
+
+## With Jest
+
+Jest can't read a package that is written as ES modules. It stops with "Must use import to load ES Module" or "Cannot use import statement outside a module". Tell it to translate Limitwell with your own code, in the `jest` part of your `package.json`:
+
+```json
+{
+  "transformIgnorePatterns": ["/node_modules/(?!(\\.pnpm|@?limitwell)/)"]
+}
+```
+
+This works where `transform` covers `.js` files too, as in a project from NestJS 11 with its `^.+\\.(t|j)s$`. Such a project has a second file for Jest, `test/jest-e2e.json`, which needs the line too.
 
 ## Which store to test with
 

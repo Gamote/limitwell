@@ -27,7 +27,7 @@ export function reportKnownLater(
         code: NoticeCode.CALLER_KNOWN_LATER,
         limit,
         route: framework.routeName(request),
-        message: `it counted one caller on arrival, and right before the handler its function names another. The sign-in runs after the check. ${whatToDo}`,
+        message: `right before the handler its function names another caller than on arrival, when it was checked. The sign-in runs too late for it. ${whatToDo}`,
       });
   }
 }

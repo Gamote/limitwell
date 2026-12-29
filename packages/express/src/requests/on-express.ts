@@ -6,7 +6,7 @@ const advice: Advice = {
   failed: (status) => `(req, res) => res.statusCode === ${status}`,
   refuse: '(refused, req, res) => res.status(429).send("Later")',
   send: "res.send(...)",
-  bodyFirst: "put express.json() above the limit",
+  costNeedsMore: "If it reads the body, put express.json() above the limit",
   describeUnseenEnd: ({ isOfStream }) =>
     isOfStream
       ? STREAM_BROKE_OFF
@@ -23,11 +23,6 @@ export const onExpress: Framework = {
   },
   readAddress: (request) => readAddress(request as Request),
   readAddressSource: (request) => readAddressSource(request as Request),
-  proxySetting: {
-    name: "trust proxy",
-    example: 'app.set("trust proxy", "10.0.0.5")',
-    hopwalk: "https://github.com/Gamote/hopwalk/blob/main/docs/frameworks/express.md",
-  },
   isNotFound: () => false,
   setHeader: (reply, name, value) => {
     const response = reply as Response;
@@ -42,7 +37,7 @@ export const onExpress: Framework = {
     if (response.headersSent) return;
     response.statusCode = status;
     response.setHeader("content-type", type);
-    response.end(body);
+    response.end(JSON.stringify(body));
   },
   // Only for a caller who has left. Whatever ran before hears that from the connection, and an error would fill the log.
   fail: () => undefined,

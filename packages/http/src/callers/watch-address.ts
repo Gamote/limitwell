@@ -17,8 +17,10 @@ export interface AddressSource {
   readonly distrust?: string | undefined;
   /** The connection has closed, so the request may have no address any more. That says nothing about the settings. */
   readonly isClosed: boolean;
-  /** Something has taken the connection off the request, as `undici` does when it sends its body on. */
-  readonly isDetached: boolean;
+  /** Why the request has no connection, and what to do. Absent where it has one. */
+  readonly whyDetached?: string | undefined;
+  /** What to change when the address is wrong. */
+  readonly setting: ProxySetting;
 }
 
 /** The words of a framework for its setting. */
@@ -31,19 +33,19 @@ export interface ProxySetting {
   readonly hopwalk: string;
 }
 
+/** `undici` takes the connection off a request when it sends its body on. */
+export const BODY_SENT_ON =
+  "the request has no address any more, since its body was sent on to another server before, so all callers like this one count together. Let the limit stand above whatever sends it on";
+
 const told = new WeakSet<object>();
 
 /**
  * Some of the limits count by the address that the framework has, however the app has written that. Is it the visitor's?
  * With a wrong setting it isn't, and nobody would notice. Whoever finds the address in another way is never asked.
  */
-export function watchAddress(
-  adapter: Adapter,
-  key: string,
-  { source, setting }: { source: AddressSource; setting: ProxySetting },
-): void {
-  const { app, headers, text, trustsEverybody, distrust, isClosed, isDetached } = source;
-  const { name, example, hopwalk } = setting;
+export function watchAddress(adapter: Adapter, key: string, source: AddressSource): void {
+  const { app, headers, text, trustsEverybody, distrust, isClosed, whyDetached } = source;
+  const { name, example, hopwalk } = source.setting;
   if (trustsEverybody && !told.has(app)) {
     told.add(app);
     adapter.notice({
@@ -51,13 +53,9 @@ export function watchAddress(
       message: `${name} is true, so visitors can make up their address and get around your limits, unless your proxy replaces X-Forwarded-For. Name the address of your proxy: ${example}`,
     });
   }
-  if (isDetached && key === NO_ADDRESS)
-    adapter.notice({
-      code: NoticeCode.CALLER_MISSING,
-      message:
-        "the request has no address any more, since its body was sent on to another server before, so all callers like this one count together. Let the limit stand above whatever sends it on",
-    });
-  if (isDetached || isClosed) return;
+  if (whyDetached !== undefined && key === NO_ADDRESS)
+    adapter.notice({ code: NoticeCode.CALLER_MISSING, message: whyDetached });
+  if (whyDetached !== undefined || isClosed) return;
   if (headers["x-forwarded-for"] !== undefined && distrust !== undefined)
     adapter.notice({
       code: NoticeCode.PROXY_NOT_TRUSTED,

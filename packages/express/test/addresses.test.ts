@@ -1,5 +1,6 @@
-import { type AddressInfo, connect } from "node:net";
-import type { Request } from "express";
+import { IncomingMessage, ServerResponse } from "node:http";
+import { type AddressInfo, connect, Socket } from "node:net";
+import type { Request, Response } from "express";
 import { addressKey, rate } from "limitwell";
 import { expect, it } from "vitest";
 import { expressLimiter } from "../src/index.ts";
@@ -64,7 +65,7 @@ describeEachExpress("the address of a caller with $version", ({ express }) => {
       trust: "10.0.0.5",
       headers: forwarded,
       code: "PROXY_NOT_TRUSTED",
-      says: ["trust proxy doesn't name the address"],
+      says: ["trust proxy doesn't name the address", "req.socket.remoteAddress"],
     },
     {
       when: "everybody is trusted",
@@ -110,6 +111,17 @@ describeEachExpress("the address of a caller with $version", ({ express }) => {
       code: "CALLER_MISSING",
       message: expect.stringContaining("Let the limit stand above whatever sends it on"),
     });
+  });
+
+  it("can't be read of a request that isn't from Express, and the error names the right package", async () => {
+    const { limits, codes } = watchLimits({ perVisitor: rate(9, minute) });
+    const middleware = expressLimiter(limits)({ perVisitor: byAddress });
+    // What Fastify gives to a middleware.
+    const request = Object.assign(new IncomingMessage(new Socket()), { url: "/", method: "GET" });
+    const response = new ServerResponse(request);
+    const ask = () => middleware(request as Request, response as Response, () => undefined);
+    expect(ask).toThrow("use @limitwell/fastify");
+    expect(codes()).toEqual([]);
   });
 
   it("is no reason to end for a caller who has gone before anybody looks", async () => {

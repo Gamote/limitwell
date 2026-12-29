@@ -118,7 +118,7 @@ export function readCost(
   route: RouteLimits,
   asked: readonly RouteLimit[],
   request: object,
-  { bodyFirst }: Advice,
+  { costNeedsMore }: Advice,
 ): Pick<AdapterOptions, "cost" | "costFault"> {
   if (asked.every(({ unit }) => unit === undefined)) return {};
   try {
@@ -126,12 +126,12 @@ export function readCost(
   } catch (error) {
     const isEarly = !asked.some(({ isLate }) => isLate);
     const fault = error ?? new Error("It threw nothing");
-    return { costFault: isEarly ? hintAtBody(fault, bodyFirst) : fault };
+    return { costFault: isEarly ? addHint(fault, costNeedsMore) : fault };
   }
 }
 
 /** On arrival there is no body yet, which is easily forgotten in a function for the cost. */
-function hintAtBody(error: unknown, whatToDo: string): Error {
+function addHint(error: unknown, whatToDo: string): Error {
   const said = error instanceof Error ? error.message : String(error);
-  return new Error(`${said}. If it reads the body, ${whatToDo}`, { cause: error });
+  return new Error(`${said}. ${whatToDo}`, { cause: error });
 }

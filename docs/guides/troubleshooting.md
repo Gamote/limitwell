@@ -2,7 +2,7 @@
 
 Look into your log first. For most mistakes, Limitwell writes [a sentence with what to do](../reference/notices.md).
 
-Then print what your limits really are, with `console.log(limits.explain())`. On Fastify, do that once your app listens, and you see [the limits of each route](../reference/calls.md#limitsexplain) too.
+Then print what your limits really are, with `console.log(limits.explain())`. On Fastify and in NestJS, do that once your app listens, and you see [the limits of each route](../reference/calls.md#limitsexplain) too.
 
 ## Everyone is refused at the same time
 

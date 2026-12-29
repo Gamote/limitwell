@@ -1,8 +1,9 @@
-import { isSameCaller, joinHeld, type LimitedRequest } from "@limitwell/http";
-import type { Request } from "express";
 import type { Held } from "limitwell";
 import type { Adapter } from "limitwell/adapter";
-import { listPassed } from "./middleware.js";
+import { isSameCaller } from "../callers/same-caller.js";
+import { joinHeld } from "./join-held.js";
+import type { LimitedRequest } from "./limited-request.js";
+import { listPassed } from "./passed.js";
 
 /** What one line of the app holds for a request. */
 interface Line {
@@ -11,7 +12,7 @@ interface Line {
 }
 
 /** What a request holds from all the lines that it has met, as one. */
-export function describeHeld(request: Request, adapter: Adapter): Held | undefined {
+export function describeAllHeld(request: object, adapter: Adapter): Held | undefined {
   const lines = listPassed(request, adapter).flatMap((limited): readonly Line[] => {
     const held = limited.describeHeld();
     return held === undefined ? [] : [{ held, counted: limited.counted ?? {} }];

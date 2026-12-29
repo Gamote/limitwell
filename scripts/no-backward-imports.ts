@@ -49,6 +49,13 @@ const FOLDERS = {
     "requests", // the middleware, and what the shared part leaves to Express
     ".",
   ],
+  nestjs: [
+    "callers", // who is counted
+    "routes", // which limits a method has to pass, and whether NestJS sends it requests
+    "requests", // the way of a request, and what the shared part leaves to NestJS
+    "graphql", // the fields of a query, each and together
+    ".",
+  ],
   "metrics-prometheus": ["."],
 };
 

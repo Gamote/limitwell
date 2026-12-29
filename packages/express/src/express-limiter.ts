@@ -1,5 +1,6 @@
 import {
   checkOptions,
+  describeAllHeld,
   findAdapter,
   findUnusedLimits,
   type Limiter,
@@ -12,7 +13,6 @@ import { type HasFailures, LimitError, type LimitMap, type Limits } from "limitw
 import type { Adapter } from "limitwell/adapter";
 import type { ExpressLimiter } from "./limiter.js";
 import type { ExpressLimiterOptions } from "./options.js";
-import { describeHeld } from "./requests/held.js";
 import { limitRequests } from "./requests/middleware.js";
 import { onExpress } from "./requests/on-express.js";
 
@@ -60,5 +60,5 @@ function createLimiter(adapter: Adapter, given: unknown) {
     return limitRequests(limiter, mark);
   }
 
-  return Object.assign(makeMiddleware, { held: (req: Request) => describeHeld(req, adapter) });
+  return Object.assign(makeMiddleware, { held: (req: Request) => describeAllHeld(req, adapter) });
 }

@@ -244,7 +244,7 @@ perUser   100 requests a minute for each caller, never more in any minute
           Over it: refused (default)
 ```
 
-With the [Fastify package](fastify.md), it also lists your routes with their limits, once your app is ready. The last line, such as `everything else   perUser`, is for those that it can't name, like a route above the limiter.
+With the packages for [Fastify](fastify.md) and [NestJS](nestjs.md), it also lists your routes with their limits, once your app is ready. The last line, such as `everything else   perUser`, is for those that it can't name, like a route above the limiter on Fastify.
 
 Returns a `string`. The wording can change, so read it yourself and don't let a program read it.
 
@@ -272,7 +272,7 @@ Returns nothing. Work that still runs after that is told to stop by its `signal`
 
 If your store is away or slow, `close` may use up to two seconds of that time to tell it which work has ended and what it cost. Otherwise places could stay taken for half a minute, and a cost could stay at its estimate.
 
-`close` knows only the work of `run` and `hold`, and routes of Fastify and Express with a limit on slow work. A request that you let in with `take` can still be running, so close your server first.
+`close` knows only the work of `run` and `hold`, and routes with a limit on slow work, if you use a package for your framework. A request that you let in with `take` can still be running, so close your server first.
 
 See also: [Stop without breaking off work](../guides/go-to-production.md#stop-without-breaking-off-work).
 

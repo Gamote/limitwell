@@ -211,10 +211,12 @@ const reader = beforeHandler((request) => (request.body as { email: string }).em
 app.post("/newsletter", limiter.route({ perReader: reader }), () => "sent");
 ```
 
-| Argument | Type             | What it is                          |
-| -------- | ---------------- | ----------------------------------- |
-| `fn`     | `(request) => T` | Your function that names the caller |
+| Argument | Type             | What it is                                             |
+| -------- | ---------------- | ------------------------------------------------------ |
+| `fn`     | `(request) => T` | Your function that names the caller, or gives the cost |
 
 Returns the same function, marked.
 
 If a route has several limits, [wrap the functions of all](../frameworks/fastify.md#a-caller-from-the-body), also of one for [`everyone`](settings.md#everyone-and-skip). Otherwise a single user who waits for their own limit can hold every place of the shared one.
+
+When you register the limiter, don't wrap a function that names the address. A request that a later sign-in refuses never gets that far, so nobody would count it.

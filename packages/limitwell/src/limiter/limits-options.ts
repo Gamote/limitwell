@@ -17,7 +17,7 @@ export interface LimitsOptions {
   /** Where the counts are kept. Default: the memory of this process, which is reported once in production. */
   store?: Store | undefined;
   /**
-   * Where notices go. Default: the app's log on Fastify, if the app has one, else `console.warn`. Each kind at
+   * Where notices go. Default: the log of the app, if a package for its framework knows it, else `console.warn`. Each kind at
    * once, then at most once an hour with how many there were.
    */
   log?: ((notice: Notice) => void) | undefined;
@@ -27,7 +27,7 @@ export interface LimitsOptions {
   override?: (() => Override | undefined) | undefined;
   /**
    * After this time, work counts as forgotten: what it holds is given back, and that is reported. Looked at every
-   * 10 seconds. Default: 15 minutes. On Fastify the time starts anew while bytes move, in or out: an upload, a
+   * 10 seconds. Default: 15 minutes. At a route the time starts anew while bytes move, in or out: an upload, a
    * download, a WebSocket. One that went silent ends at the latest after twice this time.
    */
   longestWork?: Duration | undefined;

@@ -85,6 +85,8 @@ Something that you declared does nothing.
 | No route has this limit, and nobody checks it | Use it, or remove it                                                                       |
 | The limiter didn't see your routes            | Register it [above them, with `await`](../frameworks/fastify.md#the-order-of-your-plugins) |
 | `refuse` didn't send its answer               | Send it there, such as with `reply.send(…)` or `res.send(…)`                               |
+| `@Limit()` stands at a job or a message       | Write [`limits.run()`](../frameworks/nestjs.md#jobs-messages-and-websockets) there         |
+| NestJS asks no guards for a field of a type   | Switch them on with [`fieldResolverEnhancers`](../frameworks/nestjs.md#graphql)            |
 | No limit of a route counts its cost           | Add a limit that [`counts`](settings.md#counts) this unit, or leave the `cost` out         |
 
 ## Callers and requests
@@ -104,11 +106,11 @@ If the message says that the work was refused, it comes from `run` or `hold`, an
 
 ### `CALLER_MISSING` <a name="caller-missing"></a>
 
-You named no caller, such as `undefined` or an empty text, or one that looks like a mistake, such as `"undefined"`. All requests without a name count as one caller, and a text such as `"undefined"` counts as the caller of that name. With the packages for Fastify and Express, a request without any name counts by its address instead.
+You named no caller, such as `undefined`, an empty text or an object without an `id`, or one that looks like a mistake, such as `"undefined"`. All requests without a name count as one caller, and a text such as `"undefined"` counts as the caller of that name. With a package for your framework, a request without any name counts by its address instead.
 
 Find out why the name is missing. If the limit isn't for such a request, write [`skip`](settings.md#everyone-and-skip).
 
-With these packages, the message can also be about an address that can't be read. Then look at [how you find it](../guides/identify-callers.md#ip-addresses).
+With such a package, the message can also be about an address that can't be read. Then look at [how you find it](../guides/identify-callers.md#ip-addresses). A GraphQL query over a WebSocket [has it elsewhere](../frameworks/nestjs.md#graphql).
 
 ### `CALLER_IS_RAW_IPV6` <a name="caller-is-raw-ipv6"></a>
 
@@ -120,9 +122,9 @@ This notice comes after some visitors, and not with the first. Limitwell looks o
 
 ### `CALLER_KNOWN_LATER` <a name="caller-known-later"></a>
 
-On Fastify, a request had one caller when it arrived and another one before the handler. So you count by address, although your user is known later.
+A request had one caller when it arrived and another one before the handler. So you count by address, although your user is known later.
 
-Register the limiter [below the hook that finds the user](../frameworks/fastify.md#signed-in-users), or use [`beforeHandler()`](fastify.md#beforehandler).
+On Fastify, register the limiter [below the hook that finds the user](../frameworks/fastify.md#signed-in-users). In NestJS, provide [the guard that finds the user](../frameworks/nestjs.md#signed-in-users) in your `AppModule`, without `Scope.REQUEST`. Where that isn't possible, name the user at the route and wrap that function in `beforeHandler()`, on [Fastify](fastify.md#beforehandler) or in [NestJS](nestjs.md#beforehandler). Let the limits for all routes count by address then.
 
 ### `CALLER_UNCLEAR` <a name="caller-unclear"></a>
 
@@ -139,17 +141,17 @@ One caller has more than half of a full waiting line that all share, and somebod
 
 ### `PROXY_NOT_TRUSTED` <a name="proxy-not-trusted"></a>
 
-Requests come through a proxy that your framework doesn't know, so all your visitors count as one. Tell [Fastify](../frameworks/fastify.md#behind-a-proxy) or [Express](../frameworks/express.md#behind-a-proxy) which proxy to trust.
+Requests come through a proxy that your framework doesn't know, so all your visitors count as one. Tell [Fastify](../frameworks/fastify.md#behind-a-proxy), [Express](../frameworks/express.md#behind-a-proxy) or [NestJS](../frameworks/nestjs.md#behind-a-proxy) which proxy to trust. If you don't know its address, print `request.socket.remoteAddress` for a request that came through it.
 
 The message can also say that your visitors come through Cloudflare, but that another address than theirs is counted. Then your framework knows your own proxy, and not those of Cloudflare. Their addresses change, so let [Hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) find the visitor.
 
-If you have no proxy, or don't use Cloudflare, someone sends the header `X-Forwarded-For` or `CF-Connecting-IP` by hand, and you can ignore this. With any other framework, there is no such notice, so [try it from outside](../guides/identify-callers.md#ip-addresses).
+If you have no proxy, or don't use Cloudflare, someone sends the header `X-Forwarded-For` or `CF-Connecting-IP` by hand, and you can ignore this. With a framework that has no package here, there is no such notice, so [try it from outside](../guides/identify-callers.md#ip-addresses).
 
 ### `FRAMEWORK_TRUSTS_EVERY_PROXY` <a name="framework-trusts-every-proxy"></a>
 
-Your app trusts every proxy, with `trustProxy: true` on Fastify or `app.set("trust proxy", true)` on Express. So it believes the first address in the header `X-Forwarded-For`. A visitor can write one there too, and with a new one for each request they never reach a limit. You see this once each time your app starts.
+Your app trusts every proxy, with `trustProxy: true` on Fastify or `app.set("trust proxy", true)` on Express, also below NestJS. So it believes the first address in the header `X-Forwarded-For`. A visitor can write one there too, and with a new one for each request they never reach a limit. You see this once each time your app starts.
 
-If the proxy is your own, write its address in place of `true`, on [Fastify](../frameworks/fastify.md#behind-a-proxy) or on [Express](../frameworks/express.md#behind-a-proxy).
+If the proxy is your own, write its address in place of `true`, on [Fastify](../frameworks/fastify.md#behind-a-proxy), on [Express](../frameworks/express.md#behind-a-proxy) or in [NestJS](../frameworks/nestjs.md#behind-a-proxy).
 
 Some hosts replace whatever a visitor sends, as [Vercel does](https://vercel.com/docs/headers/request-headers). There `true` is right, as long as nobody can reach your app around the proxy, and you can ignore this.
 
@@ -163,9 +165,9 @@ A request costs more than its limit can ever hold, so it can never pass. Raise t
 
 ### `FAILURE_NOT_LIMITED` <a name="failure-not-limited"></a>
 
-A hook of your Fastify app refused an attempt before its limit on failures was checked. So anyone can guess there forever.
+A hook of your Fastify app, or a guard of your NestJS app, refused an attempt before its limit on failures was checked. So anyone can guess there forever.
 
-Register the limiter above that hook, or put the check of the password or the key [inside `limits.run()`](../guides/identify-callers.md#api-keys).
+On Fastify, register the limiter above that hook. In NestJS, let that guard stand at its route, with `@UseGuards()`. Or put the check of the password or the key [inside `limits.run()`](../guides/identify-callers.md#api-keys).
 
 ### `FAILURE_NOT_SEEN` <a name="failure-not-seen"></a>
 
@@ -179,7 +181,7 @@ const check = await limits.run({ signIns: email }, () => checkPassword(email, pa
 });
 ```
 
-At a route of Fastify or [Express](express.md#failed), `failed` looks at what the route sends:
+At a route of Fastify, [Express](express.md#failed) or [NestJS](nestjs.md#failed), `failed` looks at what the route sends:
 
 ```js
 const limiter = fastifyLimiter(limits, {
@@ -238,7 +240,7 @@ LimitError: The limit is -5. Write a whole number, 0 or more
 
 ## A notice
 
-Notices go to `console.warn`, or to the log of your Fastify app. To send them somewhere else, pass your own [`log`](settings.md#definelimits):
+Notices go to `console.warn`, or to the log of your Fastify or NestJS app. To send them somewhere else, pass your own [`log`](settings.md#definelimits):
 
 ```ts
 import { defineLimits, rate } from "limitwell";
@@ -257,7 +259,7 @@ Your function gets a `Notice`:
 | `message` | `string`     | The whole sentence                              |
 | `limiter` | `string`     | The `name` from `defineLimits()`                |
 | `limit`   | `string`     | The limit that it's about, if it's about one    |
-| `route`   | `string`     | The route, on Fastify and Express               |
+| `route`   | `string`     | The route, with a package for your framework    |
 | `error`   | `unknown`    | What was thrown, if something was               |
 | `count`   | `number`     | How often it happened since it was last written |
 
