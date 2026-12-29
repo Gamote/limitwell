@@ -56,14 +56,16 @@ Your function looks at the answer that went out, and says whether the attempt fa
 
 ```ts
 import { expressLimiter } from "@limitwell/express";
-import express from "express";
+import express, { type Request } from "express";
 import { addressKey, defineLimits, failures } from "limitwell";
 
 const limits = defineLimits({ codes: failures(5, { minutes: 15 }) });
 const limiter = expressLimiter(limits, { failed: (req, res) => res.statusCode === 401 });
 
+const byAddress = (req: Request) => addressKey(req.ip, { ipv6Prefix: 56 });
+
 const app = express();
-app.post("/code", express.json(), limiter({ codes: (req) => addressKey(req.ip) }), (req, res) => {
+app.post("/code", express.json(), limiter({ codes: byAddress }), (req, res) => {
   const { code }: { code?: unknown } = req.body ?? {};
   if (code === "123456") res.send("welcome");
   else res.status(401).send("Wrong code");

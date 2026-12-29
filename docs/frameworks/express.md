@@ -4,7 +4,7 @@
 pnpm add limitwell @limitwell/express express
 ```
 
-The package works with Express 5, and with Express 4 from 4.17 on.
+The package works with Express 5, and with Express 4 from 4.17 on. With TypeScript, add `@types/express` too.
 
 It gives you a limiter, which makes middleware. Put that above your routes:
 

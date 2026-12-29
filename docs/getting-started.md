@@ -4,7 +4,7 @@
 pnpm add limitwell
 ```
 
-You need Node 22.13 or later. Limitwell works with `import` and `require`, and with TypeScript 5.6 or newer. With `"module": "nodenext"` and no `"type": "module"` in your `package.json`, you need TypeScript 5.8 or newer.
+You need Node 22.13 or later. Limitwell works with `import` and `require`, and with TypeScript 5.6 or newer. For the examples, `package.json` needs `"type": "module"`, which `pnpm init` writes and `npm init` doesn't. With `"module": "nodenext"` and no `"type": "module"` in your `package.json`, you need TypeScript 5.8 or newer.
 
 ## Set a limit
 
@@ -33,7 +33,7 @@ for (const request of [1, 2, 3, 4, 5, 6]) {
 }
 ```
 
-Run it with `node app.ts`, and it prints:
+Run it with `node app.ts`, which needs Node 22.18 or later, and it prints:
 
 ```text
 1 go ahead

@@ -51,7 +51,8 @@ const limits = defineLimits({
 });
 
 export async function statusFor(ip: string, sent: string) {
-  const check = await limits.run({ wrongKeys: addressKey(ip) }, () => findKey(sent), {
+  const address = addressKey(ip, { ipv6Prefix: 56 });
+  const check = await limits.run({ wrongKeys: address }, () => findKey(sent), {
     failed: (key) => !key,
   });
   if (!check.ok) return 429;

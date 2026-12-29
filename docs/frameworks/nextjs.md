@@ -38,6 +38,8 @@ export function visitorIp(headers: Headers) {
 export const byAddress = ({ headers }: Request) => addressKey(visitorIp(headers));
 ```
 
+If Redis can't be reached during `next build`, the log says `Redis: no connection`. The build goes on without it.
+
 Then put the limiter around the handler of a route:
 
 ```ts

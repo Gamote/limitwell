@@ -64,7 +64,7 @@ const { Limit } = nestLimiter(limits, {
 @Controller()
 export class CodesController {
   @Post("code")
-  @Limit({ codes: (request) => addressKey(request.ip) })
+  @Limit({ codes: (request) => addressKey(request.ip, { ipv6Prefix: 56 }) })
   check(@Body() body?: { code?: unknown }) {
     if (body?.code !== "123456") throw new UnauthorizedException("Wrong code");
     return "welcome";

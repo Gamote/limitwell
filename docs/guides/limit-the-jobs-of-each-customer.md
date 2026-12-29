@@ -54,7 +54,7 @@ A customer gets two jobs at a time, however many workers you run. This worker ha
 
 `makeReport` is your own code. Its signal tells it to stop after an hour, as `longestWork` says. Without that setting, it's 15 minutes.
 
-BullMQ's own `concurrency` and `limiter` count the jobs of all customers together. Keep its `concurrency` well above your limit. If you leave it out, a worker does one job at a time, whoever it belongs to.
+BullMQ's own `concurrency` and `limiter` count the jobs of all customers together. Its paid version, [BullMQ Pro](https://docs.bullmq.io/bullmq-pro/groups), can limit each customer too. Keep its `concurrency` well above your limit. If you leave it out, a worker does one job at a time, whoever it belongs to.
 
 A job that goes back hasn't failed, and doesn't use up one of its `attempts`. Only `maxStartedAttempts` counts it, so leave that out.
 

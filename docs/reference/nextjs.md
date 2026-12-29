@@ -69,7 +69,7 @@ const limits = defineLimits({ codes: failures(5, { minutes: 15 }) });
 const limiter = nextLimiter(limits, { failed: (response) => response.status === 401 });
 
 const byAddress = ({ headers }: Request) =>
-  addressKey(headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "");
+  addressKey(headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "", { ipv6Prefix: 56 });
 
 export const POST = limiter({ codes: byAddress }, async (request) => {
   const { code } = await request.json();

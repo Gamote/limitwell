@@ -66,7 +66,7 @@ import { addressKey, defineLimits, failures } from "limitwell";
 const limits = defineLimits({ codes: failures(5, { minutes: 15 }) });
 const limiter = honoLimiter(limits, { failed: (c) => c.res.status === 401 });
 
-const byAddress = (c: Context) => addressKey(getConnInfo(c).remote.address);
+const byAddress = (c: Context) => addressKey(getConnInfo(c).remote.address, { ipv6Prefix: 56 });
 
 const app = new Hono();
 app.post("/code", limiter({ codes: byAddress }), async (c) => {
