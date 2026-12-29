@@ -156,8 +156,11 @@ describe.each(programs)("when $name", (program) => {
         try {
           for (const { limits } of [one, two]) {
             expect((await limits.take({ perUser: "before" })).ok).toBe(true);
-            // By then the store has also had the answers to what it asks once.
-            await limits.inspect({ perUser: "before" });
+            // The first answer leads to two questions, one after the other. Only then does the store know what it can lose.
+            for (let i = 0; i < 2; i++) {
+              await limits.inspect({ perUser: "before" });
+              await waitForNetwork();
+            }
           }
           const work = await one.limits.hold({ open: "ada", signIns: "ada" });
           if (!work.ok) throw new Error(`refused by ${work.limit}`);
