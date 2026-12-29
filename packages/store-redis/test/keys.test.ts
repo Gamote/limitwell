@@ -9,6 +9,7 @@ import {
   exactFailures,
   exactRate,
   failuresAtPace,
+  longQuota,
   openWork,
   rateAtPace,
 } from "../../limitwell/src/stores/suite/limits.ts";
@@ -31,6 +32,13 @@ const PERIOD_LONGER_MS = HOUR_MS;
 /** A busy computer may need so long from a call until its key is looked at. */
 const SLOW_MS = 20_000;
 const BLOCK = { firstMs: 90_000, mostMs: 600_000 };
+
+/** Of a process, before the number of its check, and of a server. */
+const RANDOM_NAMES = /\b[\da-f]{12}(?=\.)|[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/g;
+
+type Steps = (process: StoreProcess, limit: StoreLimit) => Promise<void>;
+/** What the keys of a limit hold, by their names. */
+type Stored = Readonly<Record<string, string>>;
 
 const kinds = [
   ...everyKind(10, HOUR_MS, { key: "count" }),
@@ -60,6 +68,15 @@ describe.each(programs)("the keys in $name", (program) => {
     const keys = await client.keys(`*${app}*`);
     const lives = await Promise.all(keys.map((key) => client.pttl(key)));
     return new Map(keys.map((key, i) => [key.replace(`{${app}}:`, ""), lives[i] ?? 0]));
+  };
+
+  /** What a key holds: bytes as hexadecimal digits, and a random name as "id". */
+  const readText = async (key: string): Promise<string> => {
+    if ((await client.type(key)) === "zset")
+      return (await client.zrange(key, 0, -1, "WITHSCORES")).join(" ").replace(RANDOM_NAMES, "id");
+    const bytes = (await client.getBuffer(key)) ?? Buffer.of();
+    const text = bytes.toString("latin1");
+    return /^[ -~]*$/.test(text) ? text : bytes.toString("hex");
   };
 
   it.each(kinds)("live as long as their count, and a second longer: $what", async ({ limit }) => {
@@ -313,6 +330,87 @@ describe.each(programs)("the keys in $name", (program) => {
     const lengthWith = (groups: number) => HEAD + 2 + 3 * groups;
     expect(lengths).toEqual([20, 11, 1].map(lengthWith));
     expect(await client.pttl(`{${app}}:1:test:many`)).toBeGreaterThan(0);
+  });
+
+  const twice: Steps = async (process, limit) => {
+    await process.check(limit);
+    clock.now += 1000;
+    await process.check(limit);
+  };
+  // Has a published version stored it otherwise? Then raise `FORMAT` in `redis-store.ts`, and only then change a row.
+  // What is kept of a call is left out, since only the process that has sent it reads it.
+  it.each<{ what: string; limit: StoreLimit; steps?: Steps; stored: Stored }>([
+    {
+      what: "a rate that counts exactly",
+      limit: exactRate(5, HOUR_MS),
+      stored: { "exact-rate": "58427a318934268000933e80934268" },
+    },
+    {
+      what: "a large one",
+      limit: exactRate(1000, HOUR_MS, { groupMs: 10 }),
+      stored: { "exact-rate": "5a4244f46dc35200000002db86400001db86a40001" },
+    },
+    {
+      what: "a rate at a pace",
+      limit: rateAtPace(5, HOUR_MS),
+      stored: { "rate-at-pace": "013ffffa4fa4fa4fa5427a3185c53e800041c5752a00000000" },
+    },
+    {
+      what: "a paused rate",
+      limit: exactRate(5, HOUR_MS),
+      steps: async (process, limit) => {
+        await twice(process, limit);
+        await process.pause(limit, 5000);
+      },
+      stored: {
+        "exact-rate":
+          "020000000000000000427a3185c53e800041c5752a00000000427a3185c6770000427a3189342680004000000000000000427a318933e800003ff0000000000000427a3189342680003ff0000000000000",
+      },
+    },
+    {
+      what: "a block",
+      limit: exactRate(1, HOUR_MS, { block: BLOCK }),
+      stored: {
+        "exact-rate": "58427a318933e80000933e80",
+        "exact-rate:block": "1800003600000 1 1800004200000 1800000001000",
+      },
+    },
+    {
+      what: "a quota",
+      limit: longQuota(5),
+      stored: { "quota:period": "4102444800000 2 1800000000000" },
+    },
+    {
+      what: "open attempts",
+      limit: exactFailures(5, HOUR_MS),
+      stored: {
+        "exact-failures:places":
+          "id.1:1 1800000600000 id.2:1 1800000601000 # 1000000000000002 @ 1001800000001000",
+      },
+    },
+    {
+      what: "open work, and whose turn it is",
+      limit: openWork(2),
+      steps: async (process, limit) => {
+        await twice(process, limit);
+        await process.inspect({ ...limit, waitedMs: 3000 });
+      },
+      stored: {
+        "open-work:places":
+          "next:id:1799999998000:1:-:0 -1800000001600 id.1:1 1800000600000 id.2:1 1800000601000 # 1000000000000002 @ 1001800000001000",
+      },
+    },
+  ])("hold what every version with this number understands: $what", async (row) => {
+    const { limit, steps = twice, stored } = row;
+    const { send, openProcess, app } = openBoth(client, clock);
+    clock.now = 1_800_000_000_000;
+    await steps(openProcess(redis(send, { app })), limit);
+    const start = `{${app}}:1:test:`;
+    const keys = await client.keys(`${start}*`);
+    const texts = await Promise.all(keys.map(readText));
+    expect(Object.fromEntries(keys.map((key, i) => [key.slice(start.length), texts[i]]))).toEqual(
+      stored,
+    );
   });
 
   /** The first byte, eight for when the last one ends, and then the total and the groups. */
