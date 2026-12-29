@@ -2,9 +2,9 @@ import type { Readable } from "node:stream";
 import { type Allowed, addressKey, type Held, Reason, type Refused } from "limitwell";
 import type { ForHeaders } from "limitwell/adapter";
 import { isSameCaller } from "../callers/same-caller.js";
-import { watchAddress } from "../callers/watch-address.js";
-import type { Exchange } from "../node/exchange.js";
+import { NO_ADDRESS, reportUnreadable, watchAddress } from "../callers/watch-address.js";
 import type { Questions, RouteLimit, RouteLimits } from "../routes/route-limits.js";
+import type { Exchange } from "../web/exchange.js";
 import { type AskAnswer, readCost } from "./asker.js";
 import { makeCallerLeftError } from "./caller-left-error.js";
 import { HandlerRun } from "./handler-run.js";
@@ -22,6 +22,10 @@ import { WorkEnd } from "./work-end.js";
 export type MayGoOn = boolean | Promise<boolean>;
 
 type Answer = Allowed<string> | Refused;
+
+interface About<Followed> extends Omit<Surroundings, "counted" | "address" | "exchange"> {
+  readonly exchange: Followed;
+}
 
 const NOBODY_WAITS = "Nobody waits for the answer any more, so the handler didn't run";
 const BODY_IS_LOST = "The caller left before all of its body was read, so the handler didn't run";
@@ -41,11 +45,11 @@ const BODY_IS_LOST = "The caller left before all of its body was read, so the ha
  * Where an app puts its limits between its own functions, as middleware, only the first and the last are called. What the
  * last one runs then gives nothing back, and the request is over with its answer.
  */
-export class LimitedRequest implements Surroundings, Origin {
+export class LimitedRequest<Followed extends Exchange = Exchange> implements Surroundings, Origin {
   readonly limiter: Limiter;
   readonly request: object;
   readonly reply: object;
-  readonly exchange: Exchange;
+  readonly exchange: Followed;
   readonly route: RouteLimits;
   readonly app: OpenApp;
   readonly isCounted: Surroundings["isCounted"];
@@ -61,7 +65,7 @@ export class LimitedRequest implements Surroundings, Origin {
   #address: string | undefined;
   #handler: HandlerRun | undefined;
 
-  constructor(about: Omit<Surroundings, "counted" | "address">) {
+  constructor(about: About<Followed>) {
     const { limiter, request, reply, exchange, route, app, isCounted } = about;
     this.limiter = limiter;
     this.request = request;
@@ -129,6 +133,14 @@ export class LimitedRequest implements Surroundings, Origin {
     this.#handler = new HandlerRun(this.limiter.framework.sendsWhatHandlersGive);
     this.#end?.watchHandler(this.#handler);
     return this.#handler.run(handler);
+  }
+
+  /**
+   * For a middleware that sees what its route has answered. Attempts are judged by that, and not by what stands above it
+   * makes of the answer.
+   */
+  judge(): void {
+    this.#work?.judge();
   }
 
   describeHeld(): Held | undefined {
@@ -214,8 +226,10 @@ export class LimitedRequest implements Surroundings, Origin {
     const plain = framework.readAddress(request);
     const isByAddress = (one: unknown) =>
       isSameCaller(one, address) || isSameCaller(one, undefined) || isSameCaller(one, plain);
-    if (!Object.values(who).some(isByAddress)) return;
-    watchAddress(adapter, address, framework.readAddressSource(request));
+    const named = Object.values(who);
+    if (named.some(isByAddress))
+      watchAddress(adapter, address, framework.readAddressSource(request));
+    else if (named.some((one) => isSameCaller(one, NO_ADDRESS))) reportUnreadable(adapter);
   }
 
   #askOnly(limits: readonly RouteLimit[], named: NamedCallers): MayGoOn {

@@ -1,4 +1,4 @@
-import type { Exchange, LimitedRequest } from "@limitwell/http";
+import type { LimitedRequest, NodeExchange } from "@limitwell/http";
 import type { CanActivate } from "@nestjs/common";
 import { type MayRun, makeCallerLeftException, throwUnless } from "./on-nest.js";
 
@@ -7,15 +7,15 @@ import { type MayRun, makeCallerLeftException, throwUnless } from "./on-nest.js"
  * interceptor of the app that tries a method once more. The answer is for a {@link CanActivate}.
  */
 export class Check {
-  readonly limited: LimitedRequest;
+  readonly limited: LimitedRequest<NodeExchange>;
   #arrival: MayRun | undefined;
   #beginning: MayRun | undefined;
 
-  constructor(limited: LimitedRequest) {
+  constructor(limited: LimitedRequest<NodeExchange>) {
     this.limited = limited;
   }
 
-  get exchange(): Exchange {
+  get exchange(): NodeExchange {
     return this.limited.exchange;
   }
 

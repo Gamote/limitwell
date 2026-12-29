@@ -1,7 +1,7 @@
 import { type Held, type HeldOpen, NoticeCode } from "limitwell";
 import type { AdapterHeld } from "limitwell/adapter";
-import type { SlowBody } from "../node/slow-body.js";
 import { holdsPlace, isAttempt, type RouteLimit } from "../routes/route-limits.js";
+import type { BodyWatch } from "../web/exchange.js";
 import { type AskAnswer, Asker, type CoreAnswer } from "./asker.js";
 import { hasFailed } from "./has-failed.js";
 import { joinHeld } from "./join-held.js";
@@ -23,9 +23,11 @@ export class OpenWork {
   readonly #end: WorkEnd;
   readonly #asked = new Set<RouteLimit>();
   #held: readonly HeldOpen<string, string, boolean>[] = NOTHING_YET;
-  #slowBody: SlowBody | undefined;
+  #slowBody: BodyWatch | undefined;
   /** The limits on failures, and what holds a place there or has given it back. */
   readonly #attempts = new Map<RouteLimit, AdapterHeld>();
+  /** What the answer of the route said, where something may change that answer before it is out. */
+  #judged: { readonly failed: boolean; readonly status: number } | undefined;
   /** What a hook said about the cost. It holds for limits that are asked later too. */
   #realCost: Readonly<Partial<Record<string, number>>> = {};
 
@@ -77,6 +79,7 @@ export class OpenWork {
   }
 
   describe(): Held | undefined {
+    this.#end.showSignal();
     return joinHeld(this.#held, (real) => {
       this.#realCost = { ...this.#realCost, ...real };
       for (const held of this.#held) held.setCost(real);
@@ -86,6 +89,13 @@ export class OpenWork {
   #hold(held: HeldOpen<string, string, boolean>): void {
     held.setCost(this.#realCost);
     this.#held = [...this.#held, held];
+  }
+
+  /** The route has answered. */
+  judge(): void {
+    const { limiter, exchange, request, reply } = this.#with;
+    if (exchange.wasRefused) return;
+    this.#judged = { failed: hasFailed(limiter, request, reply), status: exchange.status };
   }
 
   /** Nothing of the request runs any more. */
@@ -104,7 +114,8 @@ export class OpenWork {
     const { limiter, exchange, request, reply, route } = this.#with;
     const wasTried = this.#end.handler !== undefined || exchange.isAnswered;
     if (!wasTried || exchange.wasRefused || !route.all.some(isAttempt)) return false;
-    return this.#isUndecided() || exchange.judge(() => hasFailed(limiter, request, reply));
+    if (this.#isUndecided()) return true;
+    return this.#judged?.failed ?? exchange.judge(() => hasFailed(limiter, request, reply));
   }
 
   /** The caller left, and nobody can know how the attempt ended. It counts as a failure, or leaving early would be a way to guess. */
@@ -128,7 +139,8 @@ export class OpenWork {
     const { refusedAttempts } = route;
     if (refusedAttempts === undefined || exchange.callerLeft) return;
     if (exchange.wasRefused || exchange.isRefusedByFramework) return;
-    if (refusedAttempts.add(exchange.status, failed, exchange.mayHideRefusal))
+    const status = this.#judged?.status ?? exchange.status;
+    if (refusedAttempts.add(status, failed, exchange.mayHideRefusal))
       reportMissedFailures(limiter, request, refusedAttempts);
   }
 

@@ -1,5 +1,5 @@
-import type { Exchange } from "../node/exchange.js";
 import type { RouteLimit, RouteLimits } from "../routes/route-limits.js";
+import type { Exchange } from "../web/exchange.js";
 import type { Limiter } from "./limiter.js";
 import type { NamedCallers } from "./named-callers.js";
 import type { OpenApp } from "./open-app.js";

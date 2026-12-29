@@ -11,6 +11,7 @@
     "@koa/router": "catalog:",
     "@limitwell/express": "workspace:*",
     "@limitwell/fastify": "workspace:*",
+    "@limitwell/hono": "workspace:*",
     "@limitwell/metrics-prometheus": "workspace:*",
     "@limitwell/nestjs": "workspace:*",
     "@limitwell/store-redis": "workspace:*",

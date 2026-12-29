@@ -407,6 +407,7 @@ function writeReferenceChecks(app: string, installed: ReadonlyMap<string, Instal
       core: find("limitwell"),
       express: find("@limitwell/express"),
       fastify,
+      hono: find("@limitwell/hono"),
       nestjs: find("@limitwell/nestjs"),
       prometheus: find("@limitwell/metrics-prometheus"),
       redis: find("@limitwell/store-redis"),
@@ -428,7 +429,12 @@ function check(work: string): { packages: number; examples: number; functions: n
   }
   writeFileSync(path.join(app, "package.json"), JSON.stringify({ type: "module" }));
   mkdirSync(path.join(app, "src"));
-  copyFileSync(path.join(tests, "test", "consumer", "app.ts"), path.join(app, "src", "app.ts"));
+  const parts = ["app", "on-hono"];
+  for (const part of parts)
+    copyFileSync(
+      path.join(tests, "test", "consumer", `${part}.ts`),
+      path.join(app, "src", `${part}.ts`),
+    );
   writeFileSync(
     path.join(app, "tsconfig.json"),
     JSON.stringify({
@@ -446,8 +452,12 @@ function check(work: string): { packages: number; examples: number; functions: n
         outDir: "out",
         rootDir: "src",
       },
-      files: ["src/app.ts"],
+      files: parts.map((part) => `src/${part}.ts`),
     }),
+  );
+  writeFileSync(
+    path.join(app, "tsconfig.oldest.json"),
+    JSON.stringify({ extends: "./tsconfig.json", files: ["src/app.ts"] }),
   );
   mkdirSync(path.join(app, "examples"));
   const examples = writeExamples(path.join(app, "examples"));
@@ -472,7 +482,7 @@ function check(work: string): { packages: number; examples: number; functions: n
     }),
   );
   try {
-    run(process.execPath, [oldestTsc, "-p", app], app);
+    run(process.execPath, [oldestTsc, "-p", path.join(app, "tsconfig.oldest.json")], app);
     run(process.execPath, [tsc, "-p", app], app);
   } catch (error) {
     if (error instanceof PackageCheckError && error.message.includes("cannot be named"))
@@ -483,13 +493,15 @@ function check(work: string): { packages: number; examples: number; functions: n
   // Without any file to compile, the compiler reports an error.
   if (examples > 0) run(process.execPath, [tsc, "-p", path.join(app, "examples")], app);
   run(process.execPath, [path.join(app, "reference.js")], app);
-  const declarations = readFileSync(path.join(app, "out", "app.d.ts"), "utf8");
-  const deep = declarations.match(/import\("(?:\.|\/|[^"]*node_modules)[^"]*"\)\.\w+/g);
-  if (deep !== null)
-    throw new PackageCheckError(
-      `app.d.ts reaches into a package's files, which an app elsewhere cannot resolve:\n${deep.join("\n")}\n${unnameable}`,
-    );
-  run(process.execPath, [path.join(app, "out", "app.js")], app);
+  for (const part of parts) {
+    const declarations = readFileSync(path.join(app, "out", `${part}.d.ts`), "utf8");
+    const deep = declarations.match(/import\("(?:\.|\/|[^"]*node_modules)[^"]*"\)\.\w+/g);
+    if (deep !== null)
+      throw new PackageCheckError(
+        `${part}.d.ts reaches into a package's files, which an app elsewhere cannot resolve:\n${deep.join("\n")}\n${unnameable}`,
+      );
+    run(process.execPath, [path.join(app, "out", `${part}.js`)], app);
+  }
 
   const waysIn = [...installed.values()].flatMap(({ target }) => {
     const { name, exports } = readManifest(target);

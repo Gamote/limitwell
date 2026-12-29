@@ -15,6 +15,7 @@ export async function refuse(
     const hasAnswered = exchange.watchAnswers();
     const given = await askApp(() => options.refuse?.(refused, request, reply));
     if (hasAnswered() || exchange.isTakenOver) return;
+    if (framework.takeAnswer?.(reply, given)) return;
     if (given !== undefined)
       adapter.notice({
         code: NoticeCode.NOT_USED,

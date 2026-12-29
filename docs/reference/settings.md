@@ -39,7 +39,7 @@ Throws a [`LimitError`](notices.md#mistakes-at-the-start) when a setting can't w
 
 Call it once, when your app starts. In memory, every call begins with empty counts.
 
-`longestWork` is looked at every 10 seconds, so work can be stopped, and its place come free, up to 10 seconds later.
+`longestWork` is looked at every 10 seconds, so work can be stopped, and its place come free, up to 10 seconds later. With a package for your framework, an answer goes on for as long as more of it is sent.
 
 The name of a limit begins with a letter, and holds letters, digits, `_` and `-`. The option `name` has up to 64 of these, and can have a `.` too.
 

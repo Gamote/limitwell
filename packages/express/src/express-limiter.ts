@@ -53,9 +53,10 @@ function createLimiter(adapter: Adapter, given: unknown) {
       throw new LimitError(
         "`limiter` limits nothing without its limits. Write `app.use(limiter({ perUser: (req) => req.user.id }))`",
       );
-    const mark = readMark(adapter, who, more, "limiter");
+    const mark = readMark(adapter, who, more, "limiter", onExpress.advice);
     // No other line gives it a limit, so an option alone does nothing.
-    if (Object.keys(mark.callers).length === 0) throw makeEmptyError(adapter, "limiter");
+    if (Object.keys(mark.callers).length === 0)
+      throw makeEmptyError(adapter, "limiter", onExpress.advice);
     unused.addNamed(mark.callers);
     return limitRequests(limiter, mark);
   }

@@ -1,13 +1,7 @@
 import type { ServerResponse } from "node:http";
+import type { BodyWatch, Places } from "../web/exchange.js";
 import { HeldBackBody, isWaitedFor } from "./held-back-body.js";
 import type { NodeRequest } from "./request.js";
-
-/** What an attempt does with its places while its body takes its time. */
-export interface Places {
-  giveBack(): void;
-  /** Answers whether the request may go on. When not, it has its answer, or nobody waits for one. */
-  takeAgain(): Promise<boolean>;
-}
 
 /** While an attempt waits longer for its body, nobody can judge it, and its place would keep others out. */
 const BODY_MAY_TAKE_MS = 1000;
@@ -18,7 +12,7 @@ const BODY_MAY_TAKE_MS = 1000;
  * parser or a hook may judge it by what it reads. Without that, an attacker begins a few slow bodies each second and lets
  * all of them end together, and every password in them is checked, however small the limit.
  */
-export class SlowBody {
+export class SlowBody implements BodyWatch {
   readonly #request: NodeRequest;
   readonly #response: ServerResponse;
   readonly #bodyLimit: number;
@@ -43,7 +37,6 @@ export class SlowBody {
     return this.#isHeldBack ? this.#goOn() : true;
   }
 
-  /** From now on the places stay, however long the body takes. */
   stopWatching(): void {
     this.#isWatched = false;
     clearTimeout(this.#timer);

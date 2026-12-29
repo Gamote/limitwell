@@ -1,5 +1,8 @@
-/**
- * What HTTP calls each status. An `import` of `node:http` would read everything in it, and for that Node also loads its
- * WebSocket client, which takes some milliseconds at the start of every app.
- */
-export const { STATUS_CODES } = process.getBuiltinModule("node:http");
+/** What Node calls each status with which a request is refused. Not every platform has its list. */
+export const STATUS_CODES: Readonly<Record<number, string>> = {
+  400: "Bad Request",
+  403: "Forbidden",
+  413: "Payload Too Large",
+  429: "Too Many Requests",
+  503: "Service Unavailable",
+};

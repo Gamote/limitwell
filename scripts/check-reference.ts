@@ -93,9 +93,17 @@ const documented: Readonly<Record<string, Documented>> = {
       settings: 'checkOptions(adapterOf(limits), options, "expressLimiter", { failed: () => "" })',
     },
   },
+  "honoLimiter()": {
+    options: {
+      type: "HonoLimiterOptions<{ a: FailureLimit }>",
+      call: "fromHono.honoLimiter(limits, options)",
+      settings: 'checkOptions(adapterOf(limits), options, "honoLimiter", { failed: () => "" })',
+    },
+  },
+  // On Express and on Hono.
   "limiter()": {
     options: {
-      type: 'NonNullable<Parameters<ExpressLimiter<{ a: RateLimit<string, "tokens"> }>>[1]>',
+      type: "NonNullable<Parameters<ExpressLimiter<Tokens>>[1] & Parameters<HonoLimiter<Tokens>>[1]>",
     },
   },
   "nestLimiter()": {
@@ -261,6 +269,7 @@ export interface ReferencePackages {
   readonly core: ReferencePackage;
   readonly express: ReferencePackage;
   readonly fastify: ReferencePackage;
+  readonly hono: ReferencePackage;
   readonly nestjs: ReferencePackage;
   readonly prometheus: ReferencePackage;
   readonly redis: ReferencePackage;
@@ -381,11 +390,19 @@ const PARTS_ON_NEST: Readonly<Record<string, { readonly owner: string; readonly 
     held: { owner: "NestLimiter", method: "held" },
   };
 
+/** Where `limiter` is declared, for the page of each framework that has one. */
+const LIMITERS = [
+  { page: "/express.md:", framework: "express", type: "ExpressLimiter" },
+  { page: "/fastify.md:", framework: "fastify", type: "FastifyLimiter" },
+  { page: "/hono.md:", framework: "hono", type: "HonoLimiter" },
+] as const;
+
 /** The arguments of a function of any package, and the declarations that they come from. */
 function findDeclaration(
   { title, at }: Section,
-  { core, express, fastify, nestjs, prometheus, redis }: ReferencePackages,
+  packages: ReferencePackages,
 ): [readonly Argument[], Declarations] | undefined {
+  const { core, nestjs } = packages;
   const name = title.slice(0, -2);
   const [owner = "", method = ""] = name.split(".");
   const ofNest = PARTS_ON_NEST[name];
@@ -393,16 +410,15 @@ function findDeclaration(
     const declared = nestjs.declarations.argumentsOf(ofNest.method, ofNest.owner);
     return declared && [declared, nestjs.declarations];
   }
-  const framework = at.includes("/express.md:") ? express : fastify;
   const places: [Declarations, string | undefined][] =
     owner === "limits"
       ? [[core.declarations, "Limits"]]
       : owner === "limiter"
-        ? [[framework.declarations, framework === express ? "ExpressLimiter" : "FastifyLimiter"]]
-        : [core, express, fastify, nestjs, prometheus, redis].map(({ declarations }) => [
-            declarations,
-            undefined,
-          ]);
+        ? LIMITERS.filter(({ page }) => at.includes(page)).map(({ framework, type }) => [
+            packages[framework].declarations,
+            type,
+          ])
+        : Object.values(packages).map(({ declarations }) => [declarations, undefined]);
   for (const [declarations, inside] of places) {
     const declared = declarations.argumentsOf(inside === undefined ? name : method, inside);
     if (declared !== undefined) return [declared, declarations];
@@ -472,6 +488,7 @@ const wordsIn = (section: Section, constant: string) => [
 function writeTypes(checks: readonly string[]): string {
   return `import type { ExpressLimiter, ExpressLimiterOptions } from "@limitwell/express";
 import type { FastifyLimiter, FastifyLimiterOptions, HeaderStyle } from "@limitwell/fastify";
+import type { HonoLimiter, HonoLimiterOptions } from "@limitwell/hono";
 import type { NestLimiter, NestLimiterOptions } from "@limitwell/nestjs";
 import type {
   AddressKeyOptions, Allowed, Block, Burst, Decision, Done, Duration, FailureLimit, FailureOptions, HeldOpen,
@@ -497,13 +514,14 @@ ${checks.join("\n")}
 }
 
 function writeValues(
-  { core, express, fastify, nestjs, prometheus, redis }: ReferencePackages,
+  { core, express, fastify, hono, nestjs, prometheus, redis }: ReferencePackages,
   checks: readonly string[],
 ): string {
   return `import { inspect } from "node:util";
 import { Registry } from "@prometheus-io/client";
 import * as fromExpress from "${express.name}";
 import * as fromFastify from "${fastify.name}";
+import * as fromHono from "${hono.name}";
 import * as fromNest from "${nestjs.name}";
 import * as fromPrometheus from "${prometheus.name}";
 import * as fromCore from "${core.name}";
@@ -515,7 +533,7 @@ import { checkOptions } from "${fastify.folder}/parts/http/requests/options.js";
 
 const { addressKey, concurrency, defineLimits, Every, failures, memory, OverLimit, quota, rate, StoreDown } = fromCore;
 const { fastifyLimiter } = fromFastify;
-const exported = { ...fromCore, ...fromExpress, ...fromFastify, ...fromNest, ...fromPrometheus, ...fromRedis };
+const exported = { ...fromCore, ...fromExpress, ...fromFastify, ...fromHono, ...fromNest, ...fromPrometheus, ...fromRedis };
 const limits = defineLimits({ a: fromCore.rate(1, ${minute}) });
 // Which settings were left out doesn't matter here.
 const readSettings = (limit) => ({ ...readAll(limit, "a"), defaults: undefined });
@@ -565,7 +583,7 @@ function metrics(written) {
 function everything(titles, named) {
   const isFunction = (value) => typeof value === "function" && !/^class\\b/.test(String(value));
   const members = (owner, object) => Object.keys(object).filter((name) => isFunction(object[name])).map((name) => owner + "." + name);
-  const functions = [...Object.keys(exported).filter((name) => isFunction(exported[name])), ...members("limits", limits), ...members("limiter", fastifyLimiter(limits)), "limiter", ...members("limiter", fromExpress.expressLimiter(limits)), ${JSON.stringify(Object.keys(PARTS_ON_NEST)).slice(1, -1)}];
+  const functions = [...Object.keys(exported).filter((name) => isFunction(exported[name])), ...members("limits", limits), ...members("limiter", fastifyLimiter(limits)), "limiter", ...members("limiter", fromExpress.expressLimiter(limits)), ...members("limiter", fromHono.honoLimiter(limits)), ${JSON.stringify(Object.keys(PARTS_ON_NEST)).slice(1, -1)}];
   for (const name of functions)
     if (!titles.includes(name + "()") && !titles.includes(name)) wrong.push("The reference has no entry for " + name + "()");
   for (const name of [...Object.keys(exported), ...functions])

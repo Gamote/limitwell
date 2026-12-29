@@ -1,7 +1,8 @@
+import type { CallerExamples } from "../callers/callers.js";
 import type { AddressSource } from "../callers/watch-address.js";
 
 /** What an app of this framework writes, for errors and notices. */
-export interface Advice {
+export interface Advice extends CallerExamples {
   /** A `failed` that finds the answers with this status. */
   failed(status: number): string;
   /** A `refuse` that answers. */
@@ -55,6 +56,8 @@ export interface Framework {
   setHeader(reply: object, name: string, value?: string | number): void;
   /** Sends a refusal. */
   send(reply: object, answer: Refusal): void;
+  /** Sends what `refuse` of the app has returned, if that is an answer. Absent where an app sends its answers by itself. */
+  takeAnswer?(reply: object, returned: unknown): boolean;
   /**
    * Hands an error to whatever answers errors in this app. It must not throw, since it is also called while no function of
    * the framework runs: when the caller of a slow body has left, or the store fails for it.

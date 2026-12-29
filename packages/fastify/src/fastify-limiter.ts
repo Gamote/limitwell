@@ -77,7 +77,7 @@ function createPlugin(adapter: Adapter, given: unknown) {
       throw new LimitError(
         "These limits are registered already, by another fastifyLimiter(). Make one limiter of them, and register it again for a scope inside",
       );
-    const named = checkCallers(adapter, readCallers(registered), "limiter.route");
+    const named = checkCallers(adapter, readCallers(registered), "limiter.route", onFastify.advice);
     const callers = { ...outer?.callers, ...named };
     unused.addNamed(callers);
     const openApp = outer?.app ?? new OpenApp();
@@ -141,7 +141,7 @@ function createPlugin(adapter: Adapter, given: unknown) {
   };
 
   function route(who: Readonly<Record<string, unknown>>, options?: unknown) {
-    return mark(readMark(adapter, who, options, "limiter.route"), route);
+    return mark(readMark(adapter, who, options, "limiter.route", onFastify.advice), route);
   }
 
   function skip() {

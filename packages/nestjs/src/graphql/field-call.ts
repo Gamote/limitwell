@@ -1,4 +1,4 @@
-import type { Exchange } from "@limitwell/http";
+import type { NodeExchange } from "@limitwell/http";
 import { HttpException, HttpStatus } from "@nestjs/common";
 import type { LimitedCall } from "../requests/limited-call.js";
 import type { MayRun } from "../requests/on-nest.js";
@@ -52,7 +52,7 @@ export class FieldCall implements LimitedCall {
     return this.#isLost;
   }
 
-  get exchange(): Exchange {
+  get exchange(): NodeExchange {
     return (this.#parts.at(-1) as Part).exchange;
   }
 

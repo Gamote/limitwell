@@ -15,6 +15,8 @@ import { readAddress, readAddressSource } from "../callers/address.js";
 import { findRaw } from "./nest-exchange.js";
 
 export const advice: Advice = {
+  byAddress: "(request) => addressKey(request.ip)",
+  byUser: "(request) => request.user.id",
   failed: (status) => `(request, response) => response.statusCode === ${status}`,
   refuse: '(refused) => { throw new HttpException("Later", 429) }',
   send: 'throw new HttpException("Later", 429)',

@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "paths": {
+      "hono": ["./node_modules/hono-4/dist/types/index.d.ts"],
+      "hono/client": ["./node_modules/hono-4/dist/types/client/index.d.ts"],
+      "hono/route": ["./node_modules/hono-4/dist/types/helper/route/index.d.ts"],
+      "hono/utils/*": ["./node_modules/hono-4/dist/types/utils/*.d.ts"],
+      "hono/validator": ["./node_modules/hono-4/dist/types/validator/index.d.ts"]
+    }
+  },
+  "include": ["src"],
+  "exclude": []
+}

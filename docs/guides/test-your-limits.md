@@ -35,7 +35,7 @@ test("the fourth request in a minute is refused", async (t) => {
 });
 ```
 
-In your own tests, build your app with new limits, such as `buildApp(makeLimits())`, and send it requests in place of `take`. In NestJS, [clear the counts](#in-nestjs) instead.
+In your own tests, build your app with new limits, such as `buildApp(makeLimits())`, and send it requests in place of `take`. On [Hono](#with-hono) that needs no server. In NestJS, [clear the counts](#in-nestjs) instead.
 
 Limitwell reads the time from `Date.now()`. In Vitest, move it with `vi.useFakeTimers({ toFake: ["Date"] })` and `vi.setSystemTime()`. In Jest, use `jest.spyOn(Date, "now").mockReturnValue(later)`.
 
@@ -88,6 +88,37 @@ export const limits = defineLimits(
 ```
 
 It takes two variables, so that a single mistake can't switch your limits off in production.
+
+## With Hono
+
+Hono's [`app.request()`](https://hono.dev/docs/guides/testing) asks your app without a server. So nobody is connected, and `getConnInfo` finds no address. Pass one along as Node would:
+
+<!-- ts
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { getConnInfo } from "@hono/node-server/conninfo";
+import { honoLimiter } from "@limitwell/hono";
+import { Hono } from "hono";
+import { addressKey } from "limitwell";
+import { makeLimits } from "./limits.ts";
+function buildApp(limits: ReturnType<typeof makeLimits>) {
+  const app = new Hono();
+  app.use(honoLimiter(limits)({ perUser: (c) => addressKey(getConnInfo(c).remote.address) }));
+  return app.get("/", (c) => c.text("hello"));
+}
+-->
+```ts
+const from = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress } } });
+
+test("each address has a count of its own", async () => {
+  const app = buildApp(makeLimits());
+  const ask = async (ip: string) => (await app.request("/", {}, from(ip))).status;
+
+  for (let i = 0; i < 3; i++) assert.equal(await ask("203.0.113.7"), 200);
+  assert.equal(await ask("203.0.113.7"), 429);
+  assert.equal(await ask("203.0.113.8"), 200);
+});
+```
 
 ## In NestJS
 

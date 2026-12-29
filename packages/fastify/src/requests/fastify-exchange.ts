@@ -1,6 +1,6 @@
 import {
   bringsBody,
-  Exchange,
+  NodeExchange,
   RequestField,
   tellAnsweredBeforeBody,
   wrapMethod,
@@ -14,7 +14,7 @@ type Then = FastifyReply["then"];
 export const allExchanges = new RequestField<FastifyExchange>("limitwell.exchange");
 
 /** A request and its answer in Fastify, where hooks may change what is sent, and code of the app can wait for the reply. */
-export class FastifyExchange extends Exchange {
+export class FastifyExchange extends NodeExchange {
   readonly #request: FastifyRequest;
   readonly #reply: FastifyReply;
   /** How many pieces of code stand at `await reply`. */

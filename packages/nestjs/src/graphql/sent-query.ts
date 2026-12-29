@@ -1,5 +1,5 @@
 import type { IncomingMessage } from "node:http";
-import { type Exchange, RequestField } from "@limitwell/http";
+import { type NodeExchange, RequestField } from "@limitwell/http";
 import type { ExecutionContext } from "@nestjs/common";
 import type { HttpAdapterHost } from "@nestjs/core";
 import { LimitError } from "limitwell";
@@ -12,7 +12,7 @@ export interface SentQuery {
   /** What Node has given for it. */
   readonly raw: IncomingMessage;
   /** Absent for a query over a WebSocket, whose request is that of the connection. */
-  readonly answer: { readonly reply: object; readonly exchange: Exchange } | undefined;
+  readonly answer: { readonly reply: object; readonly exchange: NodeExchange } | undefined;
   /** Of this field. */
   readonly info: object;
   /** The same object for all fields of one operation, and never for two. */

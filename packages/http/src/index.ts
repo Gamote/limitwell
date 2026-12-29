@@ -10,8 +10,8 @@ export {
   type ProxySetting,
 } from "./callers/watch-address.js";
 export { wasReset } from "./node/connection.js";
-export { Exchange } from "./node/exchange.js";
 export { tellAnsweredBeforeBody } from "./node/http2.js";
+export { NodeExchange } from "./node/node-exchange.js";
 export { bringsBody } from "./node/request.js";
 export { isStream } from "./node/sent-streams.js";
 export { StatusExchange } from "./node/status-exchange.js";
@@ -44,3 +44,5 @@ export { type Mark, makeEmptyError, readMark } from "./routes/marks.js";
 export { holdsPlace, isAttempt, type RouteLimit, RouteLimits } from "./routes/route-limits.js";
 export type { CheckRoute, CostOption } from "./routes/route-options.js";
 export { findUnusedLimits, type UnusedLimits } from "./routes/unused-limits.js";
+export type { Exchange } from "./web/exchange.js";
+export { WebExchange } from "./web/web-exchange.js";

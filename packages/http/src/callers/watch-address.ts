@@ -27,8 +27,8 @@ export interface AddressSource {
 export interface ProxySetting {
   /** Such as `trustProxy`. */
   readonly name: string;
-  /** How an app names the address of its proxy. */
-  readonly example: string;
+  /** How an app names the address of its proxy. Absent where the framework always gives whoever is connected. */
+  readonly example?: string;
   /** Where Hopwalk explains itself for this framework. */
   readonly hopwalk: string;
 }
@@ -59,7 +59,7 @@ export function watchAddress(adapter: Adapter, key: string, source: AddressSourc
   if (headers["x-forwarded-for"] !== undefined && distrust !== undefined)
     adapter.notice({
       code: NoticeCode.PROXY_NOT_TRUSTED,
-      message: `requests carry X-Forwarded-For, but ${distrust}, so everybody behind the proxy counts as one caller. Name its address: ${example}. With true, callers could choose their own`,
+      message: `requests carry X-Forwarded-For, but ${distrust}, so everybody behind the proxy counts as one caller. ${example === undefined ? `Count by the address in the header that your proxy adds, or let Hopwalk find it: ${hopwalk}` : `Name its address: ${example}. With true, callers could choose their own`}`,
     });
   else if (!trustsEverybody && comesFromElsewhere(headers["cf-connecting-ip"], key))
     adapter.notice({
@@ -71,6 +71,15 @@ export function watchAddress(adapter: Adapter, key: string, source: AddressSourc
       code: NoticeCode.CALLER_MISSING,
       message: `the address "${text.slice(0, 60)}" can't be read, so all callers like this one count together. Look at what ${name} says`,
     });
+}
+
+/** Behind a proxy, an app may read the address by itself, from a header that isn't always what it takes it for. */
+export function reportUnreadable(adapter: Adapter): void {
+  adapter.notice({
+    code: NoticeCode.CALLER_MISSING,
+    message:
+      "what your function gives to `addressKey` is no address, so all callers like this one count together. Look at the header that it comes from",
+  });
 }
 
 /** Does Cloudflare name another visitor than the one that is counted? */

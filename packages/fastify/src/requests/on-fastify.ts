@@ -3,6 +3,8 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { readAddress, readAddressSource } from "../callers/address.js";
 
 const advice: Advice = {
+  byAddress: "(request) => addressKey(request.ip)",
+  byUser: "(request) => request.user.id",
   failed: (status) => `(request, reply) => reply.statusCode === ${status}`,
   refuse: '(refused, request, reply) => reply.code(429).send("Later")',
   send: "reply.send(...)",

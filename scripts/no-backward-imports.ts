@@ -32,6 +32,7 @@ const FOLDERS = {
   ],
   http: [
     "refusals", // what a refused request gets: status, sentence, headers
+    "web", // a request, its answer and a timer, as every platform has them
     "node", // streams, uploads and connections of Node
     "callers", // who is counted
     "routes", // which limits a route has to pass
@@ -47,6 +48,11 @@ const FOLDERS = {
   express: [
     "callers", // who is counted
     "requests", // the middleware, and what the shared part leaves to Express
+    ".",
+  ],
+  hono: [
+    "callers", // who is counted
+    "requests", // the middleware, and what the shared part leaves to Hono
     ".",
   ],
   nestjs: [

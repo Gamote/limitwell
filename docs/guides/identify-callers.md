@@ -88,7 +88,7 @@ If you have `$proxy_add_x_forwarded_for` there, you can keep it. It writes the r
 
 ### Try it from outside
 
-Add a route for a moment that answers with the address, such as `request.ip`. Then send a made-up one through your proxy:
+Add a route for a moment that answers with the address that you count, such as `request.ip`. Then send a made-up one through your proxy:
 
 ```sh
 curl -H "X-Forwarded-For: 1.2.3.4" https://your-app.example.com/my-address

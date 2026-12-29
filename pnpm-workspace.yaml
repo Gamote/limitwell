@@ -35,6 +35,10 @@ catalog:
   graphql: ^17.1.0
   graphql-query-complexity: ^2.0.0
   hono: ^5.0.6
+  # Most apps are on Hono 4. The oldest that our package runs on has known security holes. Both are only for its tests,
+  # which run with each.
+  hono-4: npm:hono@^4.13.28
+  hono-oldest: npm:hono@4.8.0
   ioredis: ^6.2.0
   iovalkey: ^0.4.0
   redis: ^6.4.0

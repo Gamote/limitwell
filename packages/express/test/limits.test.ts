@@ -378,10 +378,10 @@ describeEachExpress("the limits of an app with $version", ({ express }) => {
     });
     const limiter = expressLimiter(limits);
     const call = limiter as unknown as (...all: unknown[]) => unknown;
-    expect(() => call({})).toThrow("leave limiter() out");
+    expect(() => call({})).toThrow("{ perCaller: (req) => addressKey(req.ip) }");
     expect(() => call({}, { cost: { tokens: 5 } })).toThrow("leave limiter() out");
     expect(() => call({ perCalle: byAddress })).toThrow("perCalle");
-    expect(() => call({ perCaller: "ada" })).toThrow("(request) => ");
+    expect(() => call({ perCaller: "ada" })).toThrow("(req) => req.user.id");
     expect(() => call({ perCaller: byAddress }, { costs: 1 })).toThrow('no option "costs"');
     const attempts = watchLimits({ logins: failures(5, minute) }).limits;
     const build = expressLimiter as unknown as (...all: unknown[]) => unknown;

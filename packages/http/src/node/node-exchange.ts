@@ -1,11 +1,12 @@
 import type { ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import type { Readable } from "node:stream";
+import { Exchange, type Places } from "../web/exchange.js";
 import { hasClosed, Traffic, whenClosed } from "./connection.js";
 import { keepStatusForNobody } from "./http2.js";
 import { isUpgrade, type NodeRequest } from "./request.js";
 import { isStream, SentStreams } from "./sent-streams.js";
-import { type Places, SlowBody } from "./slow-body.js";
+import { SlowBody } from "./slow-body.js";
 import { wrapMethod } from "./wrap-method.js";
 
 /** For a framework that has no limit of its own. */
@@ -13,37 +14,21 @@ const KEPT_OF_A_BODY = 1_048_576;
 
 type RawMethod = (...all: unknown[]) => unknown;
 
-interface Listener {
-  readonly tell: () => void;
-  next: Listener | undefined;
-}
-
 /**
- * A request and its answer: how far they are, and whether somebody still waits. All limiters of an app look at the same
- * one.
+ * A request and its answer over Node.
  *
  * A framework that lets an app do more with an answer than Node does has a class of its own for that. It says when the app
  * has answered (`beginAnswer`, `isTakenOver`), and when code of the app waits for that in vain (`isAwaitedInVain`). It
  * does so from the arrival of a request on, since an app may ask at any time what the request holds. Without that class,
  * an answer counts from the moment in which Node sends its headers.
  */
-export class Exchange {
-  /** One of the limiters has refused the request, so nothing was tried. */
-  wasRefused = false;
-  /** The route is for attempts, such as a sign-in, and counts who fails. */
-  isForAttempts = false;
-  /** The route runs also when its caller has left. */
-  runsWhenCallerLeft = false;
-  /** Does the framework read a body of this request before the handler runs? */
-  readonly readsBody: boolean;
+export class NodeExchange extends Exchange {
+  override readonly readsBody: boolean;
   readonly #request: NodeRequest;
   /** Over HTTP/1.1, `undici` takes it off a request when it has sent the body on, as for a proxy. */
   readonly #socket: Socket;
   readonly #response: ServerResponse;
   #streams: SentStreams | undefined;
-  /** Not a list. V8 may keep a list past its request, and with it everything that the list leads to. */
-  #firstListener: Listener | undefined;
-  #lastListener: Listener | undefined;
   #isWatching = false;
   #isListening = false;
   #hasLeft = false;
@@ -55,7 +40,6 @@ export class Exchange {
   #sentStatus: number | undefined;
   /** The status of an answer that was ready only after the caller had left. */
   #unseenStatus: number | undefined;
-  #isAbandoned = false;
   #wasStopped = false;
   #isRefusedByFramework = false;
   #hasTimedOut = false;
@@ -66,6 +50,7 @@ export class Exchange {
   #holding = 0;
 
   constructor(request: NodeRequest, response: ServerResponse, readsBody: boolean) {
+    super();
     this.#request = request;
     // A hook that ran before may have sent the body on already. If the answer then waits behind another one, it has no
     // connection yet either, and nobody sees its caller leave.
@@ -74,51 +59,36 @@ export class Exchange {
     this.readsBody = readsBody;
   }
 
-  /** The framework has nothing to do with the answer any more: the app writes it by itself, or it is written already. */
-  get isTakenOver(): boolean {
-    return false;
-  }
-
-  /** What the answer is made of, as far as it comes piece by piece. Known only while a limiter holds something. */
-  get streams(): SentStreams {
+  /** Known only while a limiter holds something. */
+  override get streams(): SentStreams {
     this.#streams ??= new SentStreams(this, () => this.tell());
     return this.#streams;
   }
 
-  get status(): number {
+  override get status(): number {
     return this.#sentStatus ?? this.#response.statusCode;
   }
 
-  /** Such as a WebSocket. Its answer is the connection, and whoever has that was let in. */
-  get isUpgrade(): boolean {
+  override get isUpgrade(): boolean {
     return isUpgrade(this.#request);
   }
 
-  /** The connection closed before the answer had been handed over to it. */
-  get callerLeft(): boolean {
+  override get callerLeft(): boolean {
     this.#look();
     return this.#hasLeft;
   }
 
-  /** The answer was handed over to the connection, or nobody is there any more to take it. */
-  get isOver(): boolean {
+  override get isOver(): boolean {
     this.#look();
     return this.#isOver;
   }
 
-  /** The app has answered. Hooks behind the answer may still change it. */
-  get isAnswered(): boolean {
+  override get isAnswered(): boolean {
     return this.#answers > 0 || this.isWorkedOut;
   }
 
-  /** The status of the answer stands. Its body may still be on its way. */
-  get isWorkedOut(): boolean {
+  override get isWorkedOut(): boolean {
     return this.#isWorkedOut || this.#response.headersSent;
-  }
-
-  /** Nobody waited for an answer any more, so no later hook and no handler runs. */
-  get isAbandoned(): boolean {
-    return this.#isAbandoned;
   }
 
   /**
@@ -126,18 +96,8 @@ export class Exchange {
    * error behind an answer that was ready only after the caller had left isn't meant, once the handler is through: the
    * framework takes the lost caller for one.
    */
-  get wasStopped(): boolean {
+  override get wasStopped(): boolean {
     return this.#wasStopped;
-  }
-
-  /** Does a status of 500 stand for any error, also for one of which the app makes a refusal later? */
-  get mayHideRefusal(): boolean {
-    return false;
-  }
-
-  /** The caller left, and no answer ever came. Does an attempt count as failed then? */
-  get isSilenceFailure(): boolean {
-    return true;
   }
 
   /** The status went out while the caller was still there. */
@@ -145,18 +105,15 @@ export class Exchange {
     return this.#sentStatus !== undefined;
   }
 
-  /** The framework itself found something wrong with the request, such as broken JSON or a body that doesn't fit its schema. */
-  get isRefusedByFramework(): boolean {
+  override get isRefusedByFramework(): boolean {
     return this.#isRefusedByFramework;
   }
 
-  /** The framework has answered because the app took too long. A hook or a parser may still be at work. */
-  get hasTimedOut(): boolean {
+  override get hasTimedOut(): boolean {
     return this.#hasTimedOut;
   }
 
-  /** The framework waits for the handler no longer. It may go on, and nobody will see it end. */
-  get isHandlerLost(): boolean {
+  override get isHandlerLost(): boolean {
     return this.#isHandlerLost;
   }
 
@@ -165,31 +122,16 @@ export class Exchange {
     return this.#handlerOutlastedCaller;
   }
 
-  /** Code of the app waits until the answer is out, and nobody will ever tell it. */
-  get isAwaitedInVain(): boolean {
-    return false;
-  }
-
-  /** The code that waited went on although nobody has answered yet. The answer is still to come. */
-  get isStillToBeAnswered(): boolean {
-    return false;
-  }
-
-  /** All of the body was read. Over HTTP/2, Node says so of an unread one too when its caller leaves. */
-  get isBodyRead(): boolean {
+  /** Over HTTP/2, Node says so of an unread one too when its caller leaves. */
+  override get isBodyRead(): boolean {
     return this.#request.readableEnded;
   }
 
-  /** Nothing more of the request can be read. */
-  get isRequestGone(): boolean {
+  override get isRequestGone(): boolean {
     return this.#request.destroyed;
   }
 
-  /**
-   * What nobody has read of the body goes with the caller, and who still wants to read it waits for ever. That is so for
-   * all of `body` when it comes from the connection itself.
-   */
-  hasLostBody(body?: Readable): boolean {
+  override hasLostBody(body?: object): boolean {
     if (!this.isOver || !this.readsBody) return false;
     return body === this.#request || !this.isBodyRead;
   }
@@ -198,18 +140,17 @@ export class Exchange {
     return this.#holding > 0;
   }
 
-  startHolding(): void {
+  override startHolding(): void {
     this.#holding += 1;
     if (this.#holding === 1) this.#response.on("pipe", (stream) => this.watchPiped(stream));
   }
 
-  stopHolding(): void {
+  override stopHolding(): void {
     this.#holding -= 1;
     if (this.#holding === 0) this.#streams?.stopWatching();
   }
 
-  /** Gives places back while the body takes its time. */
-  watchBody(places: Places): SlowBody {
+  override watchBody(places: Places): SlowBody {
     return new SlowBody(this.#request, this.#response, this.bodyLimit, places);
   }
 
@@ -225,15 +166,6 @@ export class Exchange {
     this.streams.watchPiped(stream);
   }
 
-  /** Calls from now on whenever something of this has changed, also when the connection closes. */
-  onChange(listener: () => void): void {
-    this.#listen();
-    const added: Listener = { tell: listener, next: undefined };
-    if (this.#lastListener === undefined) this.#firstListener = added;
-    else this.#lastListener.next = added;
-    this.#lastListener = added;
-  }
-
   /**
    * Sees from now on what happens to the answer, which takes methods of ours on it. Without this, somebody who looks still
    * finds out whether the answer is out, and until then whether the connection has closed. That is enough where nothing is
@@ -246,8 +178,7 @@ export class Exchange {
     this.#watchEnd();
   }
 
-  /** The handler has ended, or has nothing left to do but to wait for the reply. */
-  endHandler({ hasThrown } = { hasThrown: false }): void {
+  override endHandler({ hasThrown } = { hasThrown: false }): void {
     this.#handlerOutlastedCaller ||= this.callerLeft;
     // One that throws behind its own answer may have learned only then that an attempt failed, so its error counts.
     if (this.#isHandlerThrough || (hasThrown && this.isAnswered)) return;
@@ -280,8 +211,7 @@ export class Exchange {
     if (this.#isOver) this.tell();
   }
 
-  /** To be called before anybody answers, by whoever judges the answer later. */
-  keepSentStatus(): void {
+  override keepSentStatus(): void {
     const response = this.#response;
     response.writeHead = wrapMethod(response.writeHead, (writeHead) => (...all) => {
       const given = Reflect.apply(writeHead, response, all);
@@ -291,8 +221,7 @@ export class Exchange {
     });
   }
 
-  /** Asks with the status of the app's answer, and not with the one that was set afterwards, for nobody. */
-  judge(ask: () => boolean): boolean {
+  override judge(ask: () => boolean): boolean {
     const status = this.#sentStatus ?? this.#unseenStatus;
     if (status === undefined) return ask();
     const response = this.#response;
@@ -311,22 +240,12 @@ export class Exchange {
     this.tell();
   }
 
-  /** The request goes no further, since nobody waits for its answer. */
-  abandon(): void {
-    this.#isAbandoned = true;
-    this.tell();
-  }
-
-  /** Node leaves the connection of a WebSocket that never opened to the app, and it would stay open for ever. */
-  closeRefusedUpgrade(): void {
+  override closeRefusedUpgrade(): void {
     if (this.isUpgrade) this.#response.once("finish", () => this.#socket.destroySoon());
   }
 
-  /**
-   * Answers with a function that says whether bytes of the request or of its answer have moved since its last call. While
-   * the handler is silent, those of others on the connection don't count.
-   */
-  watchTraffic(): () => boolean {
+  /** While the handler is silent, the bytes of others on the connection don't count. */
+  override watchTraffic(): () => boolean {
     const traffic = new Traffic(this.#socket);
     return () => {
       const bodyArrives = this.readsBody && !this.#request.complete;
@@ -335,8 +254,7 @@ export class Exchange {
     };
   }
 
-  /** Answers with a function that says whether the app has answered since now. */
-  watchAnswers(): () => boolean {
+  override watchAnswers(): () => boolean {
     this.watch();
     const before = this.#answers;
     return () => this.#answers > before || this.isWorkedOut;
@@ -359,12 +277,7 @@ export class Exchange {
   /** The connection has closed, perhaps for the second time. */
   protected afterClose(): void {}
 
-  /** To be called whenever something has changed that only the framework sees. */
-  protected tell(): void {
-    for (let one = this.#firstListener; one !== undefined; one = one.next) one.tell();
-  }
-
-  #listen(): void {
+  protected override listen(): void {
     if (this.#isListening) return;
     this.watch();
     this.#isListening = true;

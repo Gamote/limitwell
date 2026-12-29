@@ -1,5 +1,6 @@
 import * as express from "@limitwell/express";
 import * as fastify from "@limitwell/fastify";
+import * as hono from "@limitwell/hono";
 import * as prometheus from "@limitwell/metrics-prometheus";
 import * as nestjs from "@limitwell/nestjs";
 import * as redis from "@limitwell/store-redis";
@@ -57,6 +58,7 @@ it.each([
     exported: fastify,
     names: ["HeaderStyle", "beforeHandler", "fastifyLimiter"],
   },
+  { name: "@limitwell/hono", exported: hono, names: ["HeaderStyle", "honoLimiter"] },
   { name: "@limitwell/metrics-prometheus", exported: prometheus, names: ["prometheus"] },
   {
     name: "@limitwell/nestjs",

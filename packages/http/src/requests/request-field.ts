@@ -17,4 +17,8 @@ export class RequestField<Kept extends object> {
   set(request: object, kept: Kept): void {
     (request as Record<symbol, Kept>)[this.key] = kept;
   }
+
+  forget(request: object): void {
+    (request as Record<symbol, undefined>)[this.key] = undefined;
+  }
 }

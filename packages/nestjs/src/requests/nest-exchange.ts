@@ -1,6 +1,12 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Readable } from "node:stream";
-import { type Exchange, isStream, RequestField, StatusExchange, watchCalls } from "@limitwell/http";
+import {
+  isStream,
+  type NodeExchange,
+  RequestField,
+  StatusExchange,
+  watchCalls,
+} from "@limitwell/http";
 import { StreamableFile } from "@nestjs/common";
 
 const allExchanges = new RequestField<NestExchange>("limitwell.exchange");
@@ -44,7 +50,7 @@ export function isInPieces(given: unknown): given is AsyncIterable<unknown> {
 }
 
 /** All limiters of an app look at the same exchange. */
-export function openExchange(request: object, reply: object): Exchange {
+export function openExchange(request: object, reply: object): NodeExchange {
   const known = allExchanges.get(request);
   if (known !== undefined) return known;
   const exchange = new NestExchange(request, reply);

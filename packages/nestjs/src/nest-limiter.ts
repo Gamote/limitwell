@@ -75,7 +75,7 @@ function createLimiter(adapter: Adapter, given: unknown) {
     }
 
     static forRoot(who: Readonly<Record<string, unknown>> = {}): DynamicModule {
-      const everywhere = checkCallers(adapter, who, "LimiterModule.forRoot");
+      const everywhere = checkCallers(adapter, who, "LimiterModule.forRoot", advice);
       unused.addNamed(everywhere);
       const create = (modules: ModulesContainer, host: HttpAdapterHost) => {
         if ([...modules.values()].filter(({ providers }) => providers.has(APP)).length > 1)
@@ -133,7 +133,7 @@ function createLimiter(adapter: Adapter, given: unknown) {
   return {
     LimiterModule,
     Limit: (who: Readonly<Record<string, unknown>>, more?: unknown) =>
-      decorate(readMark(adapter, who, more, "@Limit")),
+      decorate(readMark(adapter, who, more, "@Limit", advice)),
     SkipLimits: () => decorate({ adapter, callers: {}, isSkipped: true }),
     held: (request: object) => describeAllHeld(request, adapter),
   };

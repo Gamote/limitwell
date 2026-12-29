@@ -19,6 +19,7 @@ pnpm check
 | `packages/store-redis/`        | The store for Redis and Valkey                                |
 | `packages/fastify/`            | The plugin for Fastify                                        |
 | `packages/express/`            | The middleware for Express                                    |
+| `packages/hono/`               | The middleware for Hono                                       |
 | `packages/nestjs/`             | The module and the decorators for NestJS                      |
 | `packages/http/`               | What all web frameworks share. It is built into each of them. |
 | `packages/metrics-prometheus/` | The metrics for Prometheus                                    |

@@ -1,6 +1,6 @@
 import { LimitError } from "limitwell";
 import type { Adapter } from "limitwell/adapter";
-import { type Callers, checkCallers } from "../callers/callers.js";
+import { type CallerExamples, type Callers, checkCallers } from "../callers/callers.js";
 
 /** What a request costs, by the unit. */
 export type Cost =
@@ -27,12 +27,13 @@ export function readMark(
   who: Readonly<Record<string, unknown>>,
   options: unknown,
   calls: string,
+  examples: CallerExamples,
 ): Mark {
-  const callers = checkCallers(adapter, who, calls);
+  const callers = checkCallers(adapter, who, calls, examples);
   const given = checkRouteOptions(adapter, options, calls);
   // An option alone says something about the limits that hold for all routes.
   const isEmpty = given.cost === undefined && given.runWhenCallerLeft === undefined;
-  if (isEmpty && Object.keys(callers).length === 0) throw makeEmptyError(adapter, calls);
+  if (isEmpty && Object.keys(callers).length === 0) throw makeEmptyError(adapter, calls, examples);
   return { adapter, callers, ...given };
 }
 
@@ -50,9 +51,13 @@ function checkRouteOptions(adapter: Adapter, given: unknown, calls: string): Giv
 }
 
 /** For a call that would change nothing, while whoever wrote it may believe that the route is limited. */
-export function makeEmptyError(adapter: Adapter, calls: string): LimitError {
+export function makeEmptyError(
+  adapter: Adapter,
+  calls: string,
+  { byAddress }: CallerExamples,
+): LimitError {
   const [first] = adapter.kinds.keys();
   return new LimitError(
-    `Name at least one limit, such as { ${first}: (request) => addressKey(request.ip) }. That counts by address, so it also limits visitors who aren't signed in. When the limits for all routes are enough here, leave ${calls}() out`,
+    `Name at least one limit, such as { ${first}: ${byAddress} }. That counts by address, so it also limits visitors who aren't signed in. When the limits for all routes are enough here, leave ${calls}() out`,
   );
 }

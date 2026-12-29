@@ -52,6 +52,14 @@ Everything by name. Each function has an entry with its arguments, their default
 | [`limiter()`](express.md#limiter)               | Limits every route below it, or one route          |
 | [`limiter.held()`](express.md#limiterheld)      | Gives you what a request holds, such as its signal |
 
+## For Hono
+
+| Name                                    | What it does                                       |
+| --------------------------------------- | -------------------------------------------------- |
+| [`honoLimiter()`](hono.md#honolimiter)  | Makes your limiter for Hono                        |
+| [`limiter()`](hono.md#limiter)          | Limits every route below it, or one route          |
+| [`limiter.held()`](hono.md#limiterheld) | Gives you what a request holds, such as its signal |
+
 ## For NestJS
 
 | Name                                                        | What it does                                       |

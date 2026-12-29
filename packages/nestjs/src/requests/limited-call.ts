@@ -1,4 +1,4 @@
-import type { Exchange, LimitedRequest } from "@limitwell/http";
+import type { LimitedRequest, NodeExchange } from "@limitwell/http";
 import type { ExecutionContext } from "@nestjs/common";
 import type { KnownRoute } from "../routes/known-routes.js";
 import { Check } from "./check.js";
@@ -17,7 +17,7 @@ export interface LimitedCall {
   /** Nobody waits for the method any more, and nobody will see it end. */
   lose(): void;
   readonly route: KnownRoute;
-  readonly exchange: Exchange;
+  readonly exchange: NodeExchange;
 }
 
 /** What stays the same for a call from the first guard to the method. Absent where no request comes in. */
@@ -31,7 +31,7 @@ export function findKey(context: ExecutionContext): object | undefined {
 export class RouteCall extends Check implements LimitedCall {
   readonly route: KnownRoute;
 
-  constructor(route: KnownRoute, limited: LimitedRequest) {
+  constructor(route: KnownRoute, limited: LimitedRequest<NodeExchange>) {
     super(limited);
     this.route = route;
   }

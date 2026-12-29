@@ -261,6 +261,12 @@ catalogs:
     hono:
       specifier: ^5.0.6
       version: 5.0.6
+    hono-4:
+      specifier: npm:hono@^4.13.28
+      version: 4.13.28
+    hono-oldest:
+      specifier: npm:hono@4.8.0
+      version: 4.8.0
     ioredis:
       specifier: ^6.2.0
       version: 6.2.0
@@ -368,6 +374,36 @@ importers:
       fastify-oldest:
         specifier: 'catalog:'
         version: fastify@5.0.0
+      limitwell:
+        specifier: workspace:*
+        version: link:../limitwell
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.6(@types/node@26.6.12))
+
+  packages/hono:
+    devDependencies:
+      '@hono/node-server':
+        specifier: 'catalog:'
+        version: 2.2.0(hono@5.0.6)
+      '@limitwell/http':
+        specifier: workspace:*
+        version: link:../http
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      hono:
+        specifier: 'catalog:'
+        version: 5.0.6
+      hono-4:
+        specifier: 'catalog:'
+        version: hono@4.13.28
+      hono-oldest:
+        specifier: 'catalog:'
+        version: hono@4.8.0
       limitwell:
         specifier: workspace:*
         version: link:../limitwell
@@ -539,6 +575,9 @@ importers:
       '@limitwell/fastify':
         specifier: workspace:*
         version: link:../fastify
+      '@limitwell/hono':
+        specifier: workspace:*
+        version: link:../hono
       '@limitwell/metrics-prometheus':
         specifier: workspace:*
         version: link:../metrics-prometheus
@@ -2168,6 +2207,14 @@ packages:
   hasown@2.0.4:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
+
+  hono@4.13.28:
+    resolution: {integrity: sha512-LasKPaq2ZPkVTAOZj374th7lD1UXJx3Pl6dBmGzMi1KAoLd9JIiRABP8mlA3oKKF5JQmVD3EtBMUjVY6CtCwtw==}
+    engines: {node: '>=16.9.0'}
+
+  hono@4.8.0:
+    resolution: {integrity: sha512-NoiHrqJxoe1MYXqW+/0/Q4NCizKj2Ivm4KmX8mOSBtw9UJ7KYaOGKkO7csIwO5UlZpfvVRdcgiMb0GGyjEjtcw==}
+    engines: {node: '>=16.9.0'}
 
   hono@5.0.6:
     resolution: {integrity: sha512-1mYlei4WmYX7vg/+hN1Ok4MLmC2U6quQBOG4xBfwVIuAzmfWMckdF8N7oNqRNZrsGLF7iuhMvvxt660gf/C5SQ==}
@@ -4627,6 +4674,10 @@ snapshots:
   hasown@2.0.4:
     dependencies:
       function-bind: 1.1.2
+
+  hono@4.13.28: {}
+
+  hono@4.8.0: {}
 
   hono@5.0.6: {}
 

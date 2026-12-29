@@ -1,6 +1,7 @@
 import { NoticeCode } from "limitwell";
 import type { Adapter } from "limitwell/adapter";
 import type { Callers } from "../callers/callers.js";
+import { inBackground } from "../web/in-background.js";
 
 const TOLD_AFTER_MS = 600_000;
 
@@ -33,7 +34,7 @@ export class UnusedLimits {
   /** Once an app is ready. Answers with a function for when it closes, since the timer keeps the limits in memory. */
   tellLater(): () => void {
     this.#apps += 1;
-    this.#timer ??= setTimeout(() => this.#tell(), TOLD_AFTER_MS).unref();
+    this.#timer ??= inBackground(TOLD_AFTER_MS, () => this.#tell());
     return () => {
       this.#apps -= 1;
       if (this.#apps > 0) return;

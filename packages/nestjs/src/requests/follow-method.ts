@@ -1,4 +1,4 @@
-import { type Exchange, wrapMethod } from "@limitwell/http";
+import { type NodeExchange, wrapMethod } from "@limitwell/http";
 import { type CallHandler, StreamableFile } from "@nestjs/common";
 import { Observable, type Subscription } from "rxjs";
 import type { LimitedCall } from "./limited-call.js";
@@ -70,13 +70,17 @@ function run(call: LimitedCall, next: CallHandler): Observable<unknown> {
 }
 
 /** NestJS sends neither to a caller who has left, and tells nobody. What a `Response` with an error says stays unknown. */
-function isNeverSent(given: unknown, { callerLeft }: Exchange): boolean {
+function isNeverSent(given: unknown, { callerLeft }: NodeExchange): boolean {
   if (!callerLeft) return false;
   return given instanceof StreamableFile || (given instanceof Response && given.ok);
 }
 
 /** Nobody may ever ask for a piece, such as NestJS 11, and then nothing of it runs once its answer is out. */
-function whenPiecesEnd(given: AsyncIterable<unknown>, exchange: Exchange, tell: () => void): void {
+function whenPiecesEnd(
+  given: AsyncIterable<unknown>,
+  exchange: NodeExchange,
+  tell: () => void,
+): void {
   let reading = 0;
   let wasRead = false;
   given[Symbol.asyncIterator] = wrapMethod(given[Symbol.asyncIterator], (iterate) => () => {

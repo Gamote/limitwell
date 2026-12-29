@@ -18,7 +18,7 @@ With a [`burst`](settings.md#burst), it's the size plus the burst minus 1 in any
 - Limits that you check in one call count a request all, or not at all
 - A request that is sent to the store twice, because the connection broke, counts once, if it arrives again within two minutes
 - Whoever waits for `retryAfterMs` gets in, unless another request of the same caller is faster
-- Running work keeps its place until it ends, or until [`longestWork`](settings.md#definelimits) is over. With a package for your framework, a stream that nobody reads can keep it for up to twice that
+- Running work keeps its place until it ends, or until [`longestWork`](settings.md#definelimits) is over. With a package for your framework, an answer keeps it for as long as more of it is sent, and for up to twice `longestWork` when nobody reads it any more
 
 From a size of 128 on, a request counts a little longer than the period, by up to a 120th of it. For a minute, that is half a second. So if a job sends the whole size at once at the start of each minute, every second batch is refused. [A shorter period](../guides/offer-plans.md#if-you-promise-a-number) lets them all in.
 
@@ -93,6 +93,6 @@ To make Limitwell forget someone earlier, call [`limits.reset()`](calls.md#limit
 - It doesn't stop a flood that is larger than your server can take. That has to happen in front of your app
 - It doesn't slow a download down. You can [count megabytes](../guides/limit-uploads-and-downloads.md#limit-how-much) instead
 - It doesn't let important callers go first. Give them a limit of their own
-- It doesn't see work that you start and don't wait for. Hold a place for it with [`limits.hold()`](calls.md#limitshold). Work beside the answer [on Fastify](../frameworks/fastify.md#slow-work), or after it [on Express](../frameworks/express.md#slow-work), can lose its place too
+- It doesn't see work that you start and don't wait for. Hold a place for it with [`limits.hold()`](calls.md#limitshold). Work beside the answer [on Fastify](../frameworks/fastify.md#slow-work), or after it [on Express](../frameworks/express.md#slow-work) and [on Hono](../frameworks/hono.md#slow-work), can lose its place too
 - It doesn't notice a deadlock. Work that holds a place, and wants another one at the same limit, can wait for itself, also while places are free
 - It isn't made for billing. A store can lose its data, so bill from your own database

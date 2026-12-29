@@ -3,6 +3,8 @@ import type { Request, Response } from "express";
 import { readAddress, readAddressSource } from "../callers/address.js";
 
 const advice: Advice = {
+  byAddress: "(req) => addressKey(req.ip)",
+  byUser: "(req) => req.user.id",
   failed: (status) => `(req, res) => res.statusCode === ${status}`,
   refuse: '(refused, req, res) => res.status(429).send("Later")',
   send: "res.send(...)",

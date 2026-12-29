@@ -32,12 +32,30 @@ From [`express-rate-limit`](https://github.com/express-rate-limit/express-rate-l
 | `limit` as a function              | [A function](offer-plans.md#a-number-for-each-customer). Load the number first                                                                                                                |
 | `skip`                             | [`skip`](../limits/several-limits.md#leave-someone-out) as the caller                                                                                                                         |
 | `skipSuccessfulRequests: true`     | [`failures`](../limits/failures.md) at the route that checks a code, with [`failed`](../reference/express.md#failed): `(req, res) => res.statusCode >= 400`. No header says how many are left |
+| `skipFailedRequests: true`         | [A cost](../limits/costs.md) of 1, and `limiter.held(req)?.setCost({ invites: 0 })` where your route fails                                                                                    |
 | `handler`, `message`, `statusCode` | [`refuse`](../reference/express.md#refuse)                                                                                                                                                    |
 | `legacyHeaders`, on by default     | [`headers: true`](../reference/express.md#headers). `X-RateLimit-Reset` is then a number of seconds from now, and no time of day                                                              |
 | `standardHeaders`                  | [`headers: HeaderStyle.DRAFT_12`](../reference/express.md#headers), which looks different from drafts 6 to 8                                                                                  |
 | `req.rateLimit`                    | [`limiter.held(req)`](../reference/express.md#limiterheld)                                                                                                                                    |
 | `store`                            | [A store](../stores/README.md)                                                                                                                                                                |
 | `passOnStoreError: true`           | [`whenStoreDown: StoreDown.ALLOW`](../reference/settings.md#whenstoredown). By default each server counts alone                                                                               |
+
+From [`hono-rate-limiter`](https://github.com/rhinobase/hono-rate-limiter), for the [package for Hono](../frameworks/hono.md):
+
+| You have                           | You write                                                                                                                                                                         |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `windowMs: 60_000, limit: 100`     | `rate(100, { minutes: 1 })`                                                                                                                                                       |
+| `keyGenerator`                     | The function that names the caller. If yours is `async`, do that part in a middleware above it                                                                                    |
+| `limit` as a function              | [A function](offer-plans.md#a-number-for-each-customer). Load the number first                                                                                                    |
+| `skip`                             | [`skip`](../limits/several-limits.md#leave-someone-out) as the caller                                                                                                             |
+| `skipSuccessfulRequests: true`     | [`failures`](../limits/failures.md) at the route that checks a code, with [`failed`](../reference/hono.md#failed): `(c) => c.res.status >= 400`. No header says how many are left |
+| `skipFailedRequests: true`         | [A cost](../limits/costs.md) of 1, and `limiter.held(c)?.setCost({ invites: 0 })` where your route fails                                                                          |
+| `handler`, `message`, `statusCode` | [`refuse`](../reference/hono.md#refuse)                                                                                                                                           |
+| `standardHeaders`, on by default   | [`headers: HeaderStyle.DRAFT_12`](../reference/hono.md#headers), which looks different from drafts 6 and 7                                                                        |
+| `c.get("rateLimit")`               | [`limiter.held(c)`](../reference/hono.md#limiterheld)                                                                                                                             |
+| `store`                            | [A store](../stores/README.md)                                                                                                                                                    |
+| `binding`, on Cloudflare           | Nothing. Stay with Cloudflare's own limits there                                                                                                                                  |
+| `webSocketLimiter`                 | [`limits.take()`](../reference/calls.md#limitstake) in your `onMessage`                                                                                                           |
 
 From [`@nestjs/throttler`](https://github.com/nestjs/throttler), for the [package for NestJS](../frameworks/nestjs.md):
 

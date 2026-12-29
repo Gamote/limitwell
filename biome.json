@@ -27,6 +27,7 @@
               "**/vitest.config.ts",
               "**/packages/express/src/**",
               "**/packages/fastify/src/**",
+              "**/packages/hono/src/**",
               "**/packages/nestjs/src/**"
             ]
           }

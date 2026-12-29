@@ -143,7 +143,7 @@ One caller has more than half of a full waiting line that all share, and somebod
 
 ### `PROXY_NOT_TRUSTED` <a name="proxy-not-trusted"></a>
 
-Requests come through a proxy that your framework doesn't know, so all your visitors count as one. Tell [Fastify](../frameworks/fastify.md#behind-a-proxy), [Express](../frameworks/express.md#behind-a-proxy) or [NestJS](../frameworks/nestjs.md#behind-a-proxy) which proxy to trust. If you don't know its address, print `request.socket.remoteAddress` for a request that came through it.
+Requests come through a proxy that your framework doesn't know, so all your visitors count as one. Tell [Fastify](../frameworks/fastify.md#behind-a-proxy), [Express](../frameworks/express.md#behind-a-proxy) or [NestJS](../frameworks/nestjs.md#behind-a-proxy) which proxy to trust. [On Hono](../frameworks/hono.md#behind-a-proxy), read the address that your proxy sends along. If you don't know the address of the proxy, print `request.socket.remoteAddress` for a request that came through it, or what `getConnInfo(c)` gives on Hono.
 
 The message can also say that your visitors come through Cloudflare, but that another address than theirs is counted. Then your framework knows your own proxy, and not those of Cloudflare. Their addresses change, so let [Hopwalk](../guides/identify-callers.md#behind-a-cdn-or-several-proxies) find the visitor.
 
@@ -183,7 +183,7 @@ const check = await limits.run({ signIns: email }, () => checkPassword(email, pa
 });
 ```
 
-At a route of Fastify, [Express](express.md#failed) or [NestJS](nestjs.md#failed), `failed` looks at what the route sends:
+At a route of Fastify, [Express](express.md#failed), [Hono](hono.md#failed) or [NestJS](nestjs.md#failed), `failed` looks at what the route sends:
 
 ```js
 const limiter = fastifyLimiter(limits, {
@@ -211,6 +211,8 @@ Limitwell couldn't see when the work behind a route ended, mostly because its ca
 | The answer was a stream                | [Stop the stream with the signal](../frameworks/fastify.md#slow-work)                |
 | Nobody could see the end               | Write the handler `async`, or return a promise that ends with the work               |
 | Nobody answered, on Express            | [End the answer](../frameworks/express.md#slow-work) when the signal stops your work |
+| The answer broke off, on Hono          | [Stop the stream with the signal](../frameworks/hono.md#streams)                     |
+| It opened a WebSocket, on Hono         | [Hold its place yourself](../frameworks/hono.md#websockets)                          |
 
 If your handler writes into a stream, end it when the signal tells you to. Behind `@fastify/compress`, the `close` of the request or of the stream comes too late, and Limitwell gives the place back only after 30 seconds.
 

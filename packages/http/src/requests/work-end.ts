@@ -1,6 +1,7 @@
 import { LimitKind } from "limitwell";
-import type { SentStreams } from "../node/sent-streams.js";
 import { isAttempt, type RouteLimit } from "../routes/route-limits.js";
+import type { AnswerInPieces } from "../web/exchange.js";
+import { inBackground } from "../web/in-background.js";
 import type { HandlerRun } from "./handler-run.js";
 import type { Surroundings } from "./surroundings.js";
 
@@ -16,6 +17,7 @@ export class WorkEnd {
   readonly #whenEnded: () => void;
   #holdsAttempt = false;
   #holdsOpenWork = false;
+  #showsSignal = false;
   #handler: HandlerRun | undefined;
   #isReadingBody = false;
   #unseenEndTimer: NodeJS.Timeout | undefined;
@@ -53,6 +55,11 @@ export class WorkEnd {
   add(limits: readonly RouteLimit[]): void {
     this.#holdsAttempt ||= limits.some(isAttempt);
     this.#holdsOpenWork ||= limits.some(({ kind }) => kind === LimitKind.CONCURRENCY);
+  }
+
+  /** The app has the signal of the request now. Later it would be too late, since nothing fires any more after the end. */
+  showSignal(): void {
+    this.#showsSignal ||= this.#with.exchange.showSignal();
   }
 
   watchHandler(handler: HandlerRun): void {
@@ -105,9 +112,10 @@ export class WorkEnd {
     return isAnswered || isStillToBeAnswered || !gaveNothing;
   }
 
-  /** Those of the answer, when they are open work that counts. An attempt is judged by the answer alone. */
-  get #streams(): SentStreams | undefined {
-    return this.#holdsOpenWork ? this.#with.exchange.streams : undefined;
+  /** Those of the answer, when they are open work that counts, or the app looks at the signal. An attempt is judged by the answer alone. */
+  get #streams(): AnswerInPieces | undefined {
+    const isAwaited = this.#holdsOpenWork || (this.#showsSignal && !this.#holdsAttempt);
+    return isAwaited ? this.#with.exchange.streams : undefined;
   }
 
   /** Has everything ended that can be seen, or does it wait for an answer that something else has to give? */
@@ -121,10 +129,10 @@ export class WorkEnd {
   }
 
   #waitForUnseenEnd(): void {
-    this.#unseenEndTimer ??= setTimeout(() => {
+    this.#unseenEndTimer ??= inBackground(UNSEEN_END_MAY_TAKE_MS, () => {
       this.#unseenEndTimer = undefined;
       this.#isGivenUp = this.#lacksOnlyUnseenEnd();
       this.look();
-    }, UNSEEN_END_MAY_TAKE_MS).unref();
+    });
   }
 }
