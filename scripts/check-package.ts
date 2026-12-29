@@ -39,6 +39,69 @@ type JsonWebKey = import("node:crypto").webcrypto.JsonWebKey;
 declare module "bun:sqlite" {
   export class Database {}
 }
+declare module "@apollo/server" {
+  import type { DocumentNode, GraphQLSchema } from "graphql";
+  interface Operation<Context> {
+    schema: GraphQLSchema;
+    document: DocumentNode;
+    operationName: string | null;
+    request: { variables?: Record<string, any> };
+    contextValue: Context;
+  }
+  interface Plugin<Context> {
+    requestDidStart(): Promise<{ didResolveOperation(it: Operation<Context>): Promise<void> }>;
+  }
+  export class ApolloServer<Context> {
+    constructor(config: { typeDefs: string; plugins?: Plugin<Context>[] });
+  }
+}
+declare module "graphql-yoga" {
+  import type { DocumentNode, GraphQLSchema } from "graphql";
+  interface Execution<Context> {
+    schema: GraphQLSchema;
+    document: DocumentNode;
+    operationName?: string | null;
+    variableValues?: any;
+    contextValue: Context;
+  }
+  export interface Plugin<Context> {
+    onExecute(it: { args: Execution<Context> }): Promise<void>;
+  }
+  export function createYoga<Context>(options: {
+    schema: GraphQLSchema;
+    context(initial: { request: Request }): Promise<Context>;
+    plugins?: (Plugin<any> | {})[];
+  }): unknown;
+}
+declare module "mercurius" {
+  import type { FastifyPluginAsync, FastifyRequest } from "fastify";
+  import type { DocumentNode, GraphQLSchema } from "graphql";
+  export interface MercuriusContext {}
+  export interface MercuriusPlugin {
+    addHook(
+      name: "preExecution",
+      hook: (
+        schema: GraphQLSchema,
+        source: DocumentNode,
+        context: MercuriusContext,
+        variables: Record<string, any>,
+      ) => Promise<void>,
+    ): void;
+  }
+  module "fastify" {
+    interface FastifyInstance {
+      graphql: MercuriusPlugin;
+    }
+  }
+  interface Options {
+    schema: string;
+    context(request: FastifyRequest): Promise<object>;
+  }
+  const mercurius: FastifyPluginAsync<Options> & {
+    ErrorWithProps: new (message: string, extensions?: object, statusCode?: number) => Error;
+  };
+  export default mercurius;
+}
 declare module "next/headers" {
   export function headers(): Promise<Headers>;
 }

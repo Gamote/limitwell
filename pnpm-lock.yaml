@@ -237,6 +237,12 @@ catalogs:
     fastify-oldest:
       specifier: npm:fastify@5.0.0
       version: 5.0.0
+    graphql:
+      specifier: ^17.1.0
+      version: 17.1.0
+    graphql-query-complexity:
+      specifier: ^2.0.0
+      version: 2.0.0
     hono:
       specifier: ^5.0.6
       version: 5.0.6
@@ -449,6 +455,12 @@ importers:
       fastify:
         specifier: 'catalog:'
         version: 5.12.10
+      graphql:
+        specifier: 'catalog:'
+        version: 17.1.0
+      graphql-query-complexity:
+        specifier: 'catalog:'
+        version: 2.0.0(graphql@17.1.0)
       hono:
         specifier: 'catalog:'
         version: 5.0.6
@@ -1590,6 +1602,15 @@ packages:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
     engines: {node: '>= 0.4'}
 
+  graphql-query-complexity@2.0.0:
+    resolution: {integrity: sha512-gmdNp8Lq3KbJcWeX9mpIqpIxD2oDEVO5QgZtw7eiDB7Q1RYMlqDFQnGq6ZcaDclBNcwTnyOCHUtEr3qAjnUDVg==}
+    peerDependencies:
+      graphql: ^16.6.0 || ^17.0.0
+
+  graphql@17.1.0:
+    resolution: {integrity: sha512-JKCOa7rSQNrket/JFhuua86hljUO+IIpyUHfKxlKD6FEfbrLX8jc1FDrA0KPKI+s8OspBCF/5npYccAICHXPpQ==}
+    engines: {node: ^22.0.0 || ^24.0.0 || >=26.0.0}
+
   has-symbols@1.1.0:
     resolution: {integrity: sha512-1cDNdwJ2Jaohmb3sg4OmKaMBwuC48sYni5HUw2DvsC8LjGTLK9h+eb1X6RyuOHe4hT0ULCW68iomhjUoKUqlPQ==}
     engines: {node: '>= 0.4'}
@@ -1824,6 +1845,10 @@ packages:
 
   lodash.defaults@4.2.0:
     resolution: {integrity: sha512-qjxPLHd3r5DnsdGacqOMU6pb/avJzdh9tFX2ymgoZE27BmjXrNy/y4LoaiTeAb+O3gL8AfpJGtqfX/ae2leYYQ==}
+
+  lodash.get@4.4.2:
+    resolution: {integrity: sha512-z+Uw/vLuy6gQe8cfaFWD7p0wVv8fJl3mbzXh33RS+0oW2wvUqiRXiQ69gLWSLpgB5/6sU+r6BlQR0MBILadqTQ==}
+    deprecated: This package is deprecated. Use the optional chaining (?.) operator instead.
 
   lodash.isarguments@3.1.0:
     resolution: {integrity: sha512-chi4NHZlZqZD18a0imDHnZPrDeBbTtVN7GXMwuGdRH9qotxAjYs3aVLKc7zNOG9eddR5Ksd8rvFEBc9SsggPpg==}
@@ -3327,6 +3352,13 @@ snapshots:
 
   gopd@1.2.0: {}
 
+  graphql-query-complexity@2.0.0(graphql@17.1.0):
+    dependencies:
+      graphql: 17.1.0
+      lodash.get: 4.4.2
+
+  graphql@17.1.0: {}
+
   has-symbols@1.1.0: {}
 
   hasown@2.0.4:
@@ -3547,6 +3579,8 @@ snapshots:
   load-esm@1.0.3: {}
 
   lodash.defaults@4.2.0: {}
+
+  lodash.get@4.4.2: {}
 
   lodash.isarguments@3.1.0: {}
 

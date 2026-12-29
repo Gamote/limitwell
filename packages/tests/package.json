@@ -23,6 +23,8 @@
     "better-auth": "catalog:",
     "bullmq": "catalog:",
     "fastify": "catalog:",
+    "graphql": "catalog:",
+    "graphql-query-complexity": "catalog:",
     "hono": "catalog:",
     "ioredis": "catalog:",
     "iovalkey": "catalog:",

@@ -39,6 +39,7 @@ If you are new to Limitwell, read these three in order:
 - [Pick a number](guides/pick-a-number.md): watch first, and then refuse
 - [Limit an AI chat](guides/limit-an-ai-chat.md): by tokens, while the answer streams
 - [Limit uploads and downloads](guides/limit-uploads-and-downloads.md): by number and by size
+- [Limit GraphQL queries](guides/limit-graphql-queries.md): by what each one asks for
 - [Call another API](guides/call-another-api.md): without going over its limit
 - [Limit the jobs of each customer](guides/limit-the-jobs-of-each-customer.md): in a queue such as BullMQ
 - [Tell your callers](guides/tell-your-callers.md): what a refusal says, and when to come back
