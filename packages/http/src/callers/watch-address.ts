@@ -1,8 +1,16 @@
 import { addressKey, NoticeCode } from "limitwell";
 import type { Adapter } from "limitwell/adapter";
+import { readId } from "./same-caller.js";
 
 /** What `addressKey` makes of everything that is no address. */
 export const NO_ADDRESS = addressKey("");
+
+/** Can this caller be an address, or nobody? Its name alone says so, without a look at the connection. */
+export function mayBeAddress(who: unknown): boolean {
+  const id = readId(who);
+  if (typeof id !== "string") return id === undefined;
+  return id.startsWith("ip:") || addressKey(id) !== NO_ADDRESS;
+}
 
 /** What a framework says about the address that it has for a request. */
 export interface AddressSource {

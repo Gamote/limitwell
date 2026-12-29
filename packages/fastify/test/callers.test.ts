@@ -262,6 +262,23 @@ describeEachWay("who is counted, on $way with $version", ({ fastify, rate }) => 
     expect(codes()).toEqual(reported);
   });
 
+  it("is never read for an app that counts its users, since that makes Node slower", async () => {
+    const { limits } = watchLimits({ perUser: rate(5, minute) });
+    const app = fastify();
+    let reads = 0;
+    app.addHook("onRequest", async ({ raw }) => {
+      const get = () => {
+        reads += 1;
+        return PROXY;
+      };
+      Object.defineProperty(raw.socket, "remoteAddress", { get });
+    });
+    await app.register(fastifyLimiter(limits), { perUser: () => "user:ada" });
+    app.get("/", ok);
+    expect((await app.inject("/")).statusCode).toBe(200);
+    expect(reads).toBe(0);
+  });
+
   it("is one caller for all addresses that can't be read, and that is reported with the text", async () => {
     const { limits, notices } = watchLimits({ perCaller: rate(2, minute) });
     const app = fastify({ trustProxy: () => true });

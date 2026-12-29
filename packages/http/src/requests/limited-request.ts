@@ -2,7 +2,12 @@ import type { Readable } from "node:stream";
 import { type Allowed, addressKey, type Held, Reason, type Refused } from "limitwell";
 import type { ForHeaders } from "limitwell/adapter";
 import { isSameCaller } from "../callers/same-caller.js";
-import { NO_ADDRESS, reportUnreadable, watchAddress } from "../callers/watch-address.js";
+import {
+  mayBeAddress,
+  NO_ADDRESS,
+  reportUnreadable,
+  watchAddress,
+} from "../callers/watch-address.js";
 import type { Questions, RouteLimit, RouteLimits } from "../routes/route-limits.js";
 import type { Exchange } from "../web/exchange.js";
 import { type AskAnswer, readCost } from "./asker.js";
@@ -220,13 +225,15 @@ export class LimitedRequest<Followed extends Exchange = Exchange> implements Sur
 
   /** Whoever is named by nobody counts by address too. */
   #watchAddress(who: NamedCallers["who"]): void {
+    // Node keeps the address at a connection once it is read, and all requests get slower when only some have one.
+    const named = Object.values(who).filter(mayBeAddress);
+    if (named.length === 0) return;
     const { address, limiter, request } = this;
     const { adapter, framework } = limiter;
     // Many apps pass on the address as it is.
     const plain = framework.readAddress(request);
     const isByAddress = (one: unknown) =>
       isSameCaller(one, address) || isSameCaller(one, undefined) || isSameCaller(one, plain);
-    const named = Object.values(who);
     if (named.some(isByAddress))
       watchAddress(adapter, address, framework.readAddressSource(request));
     else if (named.some((one) => isSameCaller(one, NO_ADDRESS))) reportUnreadable(adapter);
@@ -295,8 +302,9 @@ export class LimitedRequest<Followed extends Exchange = Exchange> implements Sur
 
   /** Nothing more of a request runs when its caller has left, or when the app has closed the connection itself. */
   #isWanted(): boolean {
-    const { callerLeft, isOver, runsWhenCallerLeft } = this.exchange;
-    return !isOver || (callerLeft && runsWhenCallerLeft);
+    const { exchange } = this;
+    // Each of the first two looks at the connection, so the second is read only when it is needed.
+    return !exchange.isOver || (exchange.callerLeft && exchange.runsWhenCallerLeft);
   }
 
   /**

@@ -3,7 +3,7 @@ export function isSameCaller(one: unknown, other: unknown): boolean {
   return readId(one) === readId(other);
 }
 
-function readId(who: unknown): unknown {
+export function readId(who: unknown): unknown {
   const id: unknown = typeof who === "object" && who !== null && "id" in who ? who.id : who;
   if (typeof id === "number" || typeof id === "bigint") return String(id);
   return typeof id === "string" || typeof id === "symbol" ? id : undefined;
