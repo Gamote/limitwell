@@ -14,7 +14,7 @@ import { DAY_MS, type Duration, durationInWords, durationMs } from "../limits/du
 import type { LimitSettings } from "../limits/limit.js";
 import { hasNames } from "../limits/own-options.js";
 import { monotonicMs } from "../platform/clock.js";
-import { isProduction } from "../platform/program.js";
+import { isOnCloudflareWorkers, isProduction } from "../platform/program.js";
 import { ignoreRejection } from "../platform/promises.js";
 import { type Cancel, sleep } from "../platform/timers.js";
 import type { Allowed, Refused, States } from "../reports/answer.js";
@@ -385,7 +385,9 @@ export class Limiter {
     if (this.#hasBegun) return;
     this.#hasBegun = true;
     this.#upkeep.start();
-    if (this.#countsAloneUnasked && isProduction()) this.notices.tell(MEMORY_IN_PRODUCTION);
+    if (!this.#countsAloneUnasked) return;
+    if (isOnCloudflareWorkers()) this.notices.tell(MEMORY_ON_CLOUDFLARE);
+    else if (isProduction()) this.notices.tell(MEMORY_IN_PRODUCTION);
   }
 
   /** The limits and callers alone, when nothing is asked for. */
@@ -431,6 +433,11 @@ const MEMORY_IN_PRODUCTION: NoticeContent = {
   code: NoticeCode.MEMORY_IN_PRODUCTION,
   message:
     "the counts are in the memory of this process, so several processes each count alone, and a restart forgets them. Pass a store that they share, such as redis() of @limitwell/store-redis, or write `store: memory()` if one process is all there is",
+};
+const MEMORY_ON_CLOUDFLARE: NoticeContent = {
+  code: NoticeCode.MEMORY_IN_PRODUCTION,
+  message:
+    "Cloudflare Workers runs many copies of an app, and each counts alone, so callers get more than their limit. Use Cloudflare's own limits there: https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/",
 };
 const FULL_WHILE_ALONE =
   "the store is away, and more callers came than this process remembers, so it dropped a count that still mattered";

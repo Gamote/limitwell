@@ -30,6 +30,7 @@ moveTimeByHand();
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 function openLimits(options: LimitsOptions = {}) {
@@ -231,16 +232,32 @@ describe("a notice", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("tells a production that counts in memory without having said so, with the first request", async () => {
-    vi.stubEnv("NODE_ENV", "production");
-    const unasked = openLimits();
-    expect(unasked.codes()).toEqual([]);
-    await unasked.take({ perUser: "ada" });
-    expect(unasked.codes()).toEqual(["MEMORY_IN_PRODUCTION"]);
-    const asked = openLimits({ store: memory() });
-    await asked.take({ perUser: "ada" });
-    expect(asked.codes()).toEqual([]);
-  });
+  it.each([
+    {
+      where: "a production",
+      go: () => vi.stubEnv("NODE_ENV", "production"),
+      says: "Pass a store that they share",
+    },
+    {
+      where: "Cloudflare Workers",
+      go: () => vi.stubGlobal("navigator", { userAgent: "Cloudflare-Workers" }),
+      says: "Use Cloudflare's own limits there",
+    },
+  ])(
+    "tells $where that counts in memory without having said so, with the first request",
+    async ({ go, says }) => {
+      go();
+      const unasked = openLimits();
+      expect(unasked.codes()).toEqual([]);
+      await unasked.take({ perUser: "ada" });
+      expect(unasked.notices).toMatchObject([
+        { code: "MEMORY_IN_PRODUCTION", message: expect.stringContaining(says) },
+      ]);
+      const asked = openLimits({ store: memory() });
+      await asked.take({ perUser: "ada" });
+      expect(asked.codes()).toEqual([]);
+    },
+  );
 
   it.each([
     ["with an observer", {}],
@@ -249,6 +266,14 @@ describe("a notice", () => {
     const { take, notices } = openLimits(options);
     for (let i = 0; i < 3; i++) expect((await take({ watched: "ada" })).ok).toBe(true);
     expect(notices.map(({ code, limit }) => [code, limit])).toEqual([["WOULD_REFUSE", "watched"]]);
+  });
+
+  it("doesn't look for a production where Deno would have to ask for that", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubGlobal("Deno", { permissions: { querySync: () => ({ state: "prompt" }) } });
+    const { take, codes } = openLimits();
+    await take({ perUser: "ada" });
+    expect(codes()).toEqual([]);
   });
 });
 

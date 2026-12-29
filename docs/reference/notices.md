@@ -61,6 +61,8 @@ You chose no store, so the counts are in the memory of your app. You see this on
 
 If it runs as several processes, [share a store](../stores/README.md). If one process is all there is, write [`store: memory()`](settings.md#memory), and the notice is gone.
 
+On Cloudflare Workers you always see it, since many copies of your app run there and each counts alone. Use [Cloudflare's own limits](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) there.
+
 ### `SIZE_UNUSABLE` <a name="size-unusable"></a>
 
 Limitwell couldn't find out the size of a limit for a caller.
