@@ -1,9 +1,25 @@
 // only-what-is-its-own: every source file of a package for a framework imports that framework, but for the way into the
 // package. One that doesn't would serve the next framework as well, and belongs in packages/http. Nothing there names one
-// of these frameworks, not even a comment, since what it says has to hold for all of them. Whether a file needs its
+// of these frameworks or uses its words, not even in a comment, since what it says has to hold for all of them. Whether a file needs its
 // framework, or only names a type of it, is for a review.
 import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
+
+/** What only one of them calls so. The names of the frameworks come from the packages. */
+const WORDS = [
+  "plugin",
+  "onrequest",
+  "preparsing",
+  "prevalidation",
+  "prehandler",
+  "onsend",
+  "onresponse",
+  "preclose",
+  "reply.send",
+  "reply.code",
+  "res.send",
+  "res.status",
+];
 
 const packages = path.resolve(import.meta.dirname, "../packages");
 
@@ -40,14 +56,14 @@ const ofOne = found
       `only-what-is-its-own: packages/${file} doesn't use ${frameworks.join(" or ")}, so it belongs in packages/http`,
   );
 
-const all = new Set(found.flatMap(({ frameworks }) => frameworks));
+const all = new Set([...found.flatMap(({ frameworks }) => frameworks), ...WORDS]);
 const shared = globSync("http/src/**/*.ts", { cwd: packages });
 const ofAll = shared.flatMap((file) => {
   const text = readFileSync(path.join(packages, file), "utf8").toLowerCase();
-  const named = [...all].filter((framework) => text.includes(framework));
+  const named = [...all].filter((word) => text.includes(word));
   return named.map(
-    (framework) =>
-      `only-what-is-its-own: packages/${file} names ${framework}, and what stands there has to hold for every framework`,
+    (word) =>
+      `only-what-is-its-own: packages/${file} says "${word}", and what stands there has to hold for every framework`,
   );
 });
 

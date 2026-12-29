@@ -14,6 +14,7 @@ export function reportKnownLater(
   request: object,
   asked: readonly RouteLimit[],
   before: NamedCallers["who"],
+  whatToDo: string,
 ): void {
   // Whoever left before the check was never counted.
   const counted = asked.filter(({ name }) => Object.hasOwn(before, name));
@@ -26,8 +27,7 @@ export function reportKnownLater(
         code: NoticeCode.CALLER_KNOWN_LATER,
         limit,
         route: framework.routeName(request),
-        message:
-          "it counted one caller on arrival, and right before the handler its function names another. The sign-in runs after the check. Register the plugin after the sign-in, or write beforeHandler((request) => ...)",
+        message: `it counted one caller on arrival, and right before the handler its function names another. The sign-in runs after the check. ${whatToDo}`,
       });
   }
 }

@@ -78,7 +78,7 @@ const documented: Readonly<Record<string, Documented>> = {
     options: {
       type: "FastifyOptions<{ a: FailureLimit }>",
       call: "fastifyLimits(limits, options)",
-      settings: 'checkOptions(adapterOf(limits), options, "fastifyLimits")',
+      settings: 'checkOptions(adapterOf(limits), options, "fastifyLimits", { failed: () => "" })',
     },
   },
   "protect.route()": {

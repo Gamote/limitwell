@@ -18,8 +18,7 @@ export async function refuse(
     if (given !== undefined)
       adapter.notice({
         code: NoticeCode.NOT_USED,
-        message:
-          "`refuse` returned an answer and didn't send it, so callers get the default one. Write reply.send(...) in it",
+        message: `\`refuse\` returned an answer and didn't send it, so callers get the default one. Write ${framework.advice.send} in it`,
       });
   }
   const answer = describeRefusal(refused, findRefusing(adapter, refused.limit));

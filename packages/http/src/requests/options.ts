@@ -1,5 +1,6 @@
 import { LimitError, LimitKind, type LimitMap, type Limits, type Refused } from "limitwell";
 import { type Adapter, adapterOf } from "limitwell/adapter";
+import type { Advice } from "./framework.js";
 
 /** Which headers tell callers how much they have left. */
 export const HeaderStyle = {
@@ -51,16 +52,20 @@ export function findAdapter<L extends LimitMap>(limits: Limits<L>, calls: string
 }
 
 /** `given` comes from an app that may be written without types, and `calls` the function of this name with it. */
-export function checkOptions(adapter: Adapter, given: unknown, calls: string): CheckedOptions {
+export function checkOptions(
+  adapter: Adapter,
+  given: unknown,
+  calls: string,
+  advice: Advice,
+): CheckedOptions {
   const options = adapter.readOptions(given, OPTIONS, `${calls}()`) as GivenOptions;
   const { failed = () => false, refuse, headers = false, problemDetails = false } = options;
-  checkFunction("failed", failed, "(request, reply) => reply.statusCode === 401");
-  if (refuse !== undefined)
-    checkFunction("refuse", refuse, '(refused, request, reply) => reply.code(429).send("Later")');
+  checkFunction("failed", failed, advice.failed(401));
+  if (refuse !== undefined) checkFunction("refuse", refuse, advice.refuse);
   const attempts = [...adapter.kinds].find(([, kind]) => kind === LimitKind.FAILURES);
   if (attempts !== undefined && options.failed === undefined)
     throw new LimitError(
-      `"${attempts[0]}" counts failures, so say what one is: ${calls}(limits, { failed: (request, reply) => reply.statusCode === 401 })`,
+      `"${attempts[0]}" counts failures, so say what one is: ${calls}(limits, { failed: ${advice.failed(401)} })`,
     );
   const styles = readStyles(headers);
   return {

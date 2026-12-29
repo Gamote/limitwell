@@ -2,11 +2,15 @@ import { NoticeCode } from "limitwell";
 import type { Limiter } from "./limiter.js";
 
 /** Was the request a failure, as `failed` of the app sees it? */
-export function hasFailed({ adapter, options }: Limiter, request: object, reply: object): boolean {
+export function hasFailed(
+  { adapter, options, framework }: Limiter,
+  request: object,
+  reply: object,
+): boolean {
   const report = (what: string, error?: unknown) =>
     adapter.notice({
       code: NoticeCode.CALLBACK_FAILED,
-      message: `${what}, so the request counts as a failure. Let it answer at once, not with a promise: \`(request, reply) => reply.statusCode === 401\``,
+      message: `${what}, so the request counts as a failure. Let it answer at once, not with a promise: \`${framework.advice.failed(401)}\``,
       ...(error === undefined ? {} : { error }),
     });
   try {

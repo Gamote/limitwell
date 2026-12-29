@@ -4,6 +4,7 @@ import type { SlowBody } from "../node/slow-body.js";
 import { holdsPlace, isAttempt, type RouteLimit } from "../routes/route-limits.js";
 import { type AskAnswer, Asker, type CoreAnswer } from "./asker.js";
 import { hasFailed } from "./has-failed.js";
+import { joinHeld } from "./join-held.js";
 import type { NamedCallers } from "./named-callers.js";
 import type { Surroundings } from "./surroundings.js";
 import { reportMissedFailures, reportUnlimitedFailure } from "./unlimited-failure.js";
@@ -76,18 +77,10 @@ export class OpenWork {
   }
 
   describe(): Held | undefined {
-    const [first, ...more] = this.#held;
-    if (first === undefined) return undefined;
-    const signals = this.#held.map(({ signal }) => signal as AbortSignal);
-    return {
-      ok: true,
-      limits: Object.assign({}, ...this.#held.map(({ limits }) => limits)),
-      signal: more.length === 0 ? first.signal : AbortSignal.any(signals),
-      setCost: (real) => {
-        this.#realCost = { ...this.#realCost, ...real };
-        for (const held of this.#held) held.setCost(real);
-      },
-    };
+    return joinHeld(this.#held, (real) => {
+      this.#realCost = { ...this.#realCost, ...real };
+      for (const held of this.#held) held.setCost(real);
+    });
   }
 
   #hold(held: HeldOpen<string, string, boolean>): void {
@@ -166,22 +159,15 @@ export class OpenWork {
   }
 
   #reportUnseenEnd(): void {
-    const { limiter } = this.#with;
+    const { limiter, exchange, route } = this.#with;
     limiter.adapter.notice({
       code: NoticeCode.WORK_END_NOT_SEEN,
       route: this.#asker.routeName,
-      message: this.#describeUnseenEnd(),
+      message: limiter.framework.advice.describeUnseenEnd({
+        isRouteUnknown: !route.isSeen,
+        isOfStream: this.#end.isStreamGivenUp,
+        callerLeft: exchange.callerLeft,
+      }),
     });
-  }
-
-  #describeUnseenEnd(): string {
-    const { exchange, route } = this.#with;
-    if (!route.isSeen)
-      return "it was added before the plugin, so its place goes when the answer is out. Register the plugin above the route";
-    if (this.#end.isStreamGivenUp && !exchange.callerLeft)
-      return "its answer was a stream that was never sent, as when an `onSend` hook fails or replaces it, and nobody could see when the work behind it ended, so its place went 30 seconds later. Send the stream that does the work, such as `Readable.from(rows())`, and close it in such a hook: `payload.destroy()`";
-    if (this.#end.isStreamGivenUp)
-      return "its answer was a stream that broke off, and nobody could see when the work behind it ended, so its place went 30 seconds later. Send the stream that does the work, such as `Readable.from(rows())`. Join streams with `pipeline` of node:stream, not with `pipe`, which leaves the first one open. End a stream that you write into yourself when the caller leaves. Stop the source of a web stream with `protect.held(request).signal`";
-    return "its caller left, and nobody could see when its work ended, so its place went at the latest 30 seconds later. Let the handler return a promise that ends with the work, also when something else sends the answer: `await work; return reply`";
   }
 }

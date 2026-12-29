@@ -1191,6 +1191,24 @@ describeEachWay("which limits hold, on $way with $version", ({ fastify, routing,
     expect(notices).toMatchObject([{ code: "NOT_USED", limit: "never" }]);
   });
 
+  it("waits those ten minutes only while an app is open, and keeps no process running", async () => {
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    const { limits } = watchLimits({ never: rate(5, minute) });
+    const before = vi.getTimerCount();
+    const [one, other] = [fastify(), fastify()];
+    for (const app of [one, other]) await app.register(fastifyLimits(limits));
+    await Promise.all([one.ready(), other.ready()]);
+    const long = timers.mock.calls.flatMap(([, ms], index) =>
+      ms === 10 * MINUTE ? [timers.mock.results[index]?.value as NodeJS.Timeout] : [],
+    );
+    expect(long.map((timer) => timer.hasRef())).toEqual([false]);
+    await one.close();
+    expect(vi.getTimerCount()).toBe(before + 1);
+    await other.close();
+    expect(vi.getTimerCount()).toBe(before);
+    timers.mockRestore();
+  });
+
   describe("a notice", () => {
     /** Somebody whom a function of the app can't name. */
     async function askForNobody(app: FastifyInstance) {

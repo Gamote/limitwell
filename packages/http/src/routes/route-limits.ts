@@ -60,7 +60,7 @@ export class RouteLimits {
    * last question of the route: a later one that refuses gives it back.
    */
   readonly needsHold: boolean;
-  /** Did the plugin see the route? Only then it can tell when its handler has ended. */
+  /** Do the limits know the route? Only then they can tell when its handler has ended. */
   readonly isSeen: boolean;
   readonly #adapter: Adapter;
   readonly #costs: readonly Cost[];
@@ -69,7 +69,7 @@ export class RouteLimits {
   readonly #begunHandlers = new Sample();
   readonly #addresses = new Sample();
 
-  /** `marks` are those of all limiters, and absent for a route that the plugin didn't see. */
+  /** `marks` are those of all limiters, and absent for a route that the limits don't know. */
   constructor(adapter: Adapter, scope: Callers, marks?: readonly Mark[]) {
     this.#adapter = adapter;
     const { kinds, unit: readUnit } = adapter;
@@ -119,13 +119,23 @@ export class RouteLimits {
   tell(route: string): void {
     const names = this.all.map(({ name }) => name);
     this.#adapter.route(route, names, this.#describeCost());
+    this.reportUncounted(route);
+  }
+
+  /** For a framework that tells no routes before a request, without one. */
+  reportUncounted(route?: string): void {
     const uncounted = this.#findUncounted();
-    if (uncounted.size > 0)
-      this.#adapter.notice({
-        code: NoticeCode.NOT_USED,
-        route,
-        message: `no limit of this route counts ${[...uncounted].join(" or ")}, so that cost does nothing. Add one that does, or leave the cost out`,
-      });
+    if (uncounted.size === 0) return;
+    const units = [...uncounted].join(" or ");
+    this.#adapter.notice({
+      code: NoticeCode.NOT_USED,
+      ...(route === undefined ? {} : { route }),
+      message: `no limit ${route === undefined ? "beside it" : "of this route"} counts ${units}, so that cost does nothing. Add one that does, or leave the cost out`,
+    });
+  }
+
+  get hasCost(): boolean {
+    return this.#costs.length > 0;
   }
 
   /** Absent when no mark says anything. */

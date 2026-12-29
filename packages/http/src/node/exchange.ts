@@ -2,6 +2,7 @@ import type { ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import type { Readable } from "node:stream";
 import { hasClosed, Traffic, whenClosed } from "./connection.js";
+import { keepStatusForNobody } from "./http2.js";
 import { isUpgrade, type NodeRequest } from "./request.js";
 import { isStream, SentStreams } from "./sent-streams.js";
 import { type Places, SlowBody } from "./slow-body.js";
@@ -9,10 +10,6 @@ import { wrapMethod } from "./wrap-method.js";
 
 /** For a framework that has no limit of its own. */
 const KEPT_OF_A_BODY = 1_048_576;
-
-const LOOK_FOR_RESET_EVERY_MS = 30_000;
-/** `NGHTTP2_STREAM_STATE_IDLE`, which a stream that has begun shows once both sides are through with it. */
-const FORGOTTEN = 1;
 
 type RawMethod = (...all: unknown[]) => unknown;
 
@@ -166,6 +163,10 @@ export class Exchange {
     return body === this.#request || !this.isBodyRead;
   }
 
+  get isHolding(): boolean {
+    return this.#holding > 0;
+  }
+
   startHolding(): void {
     this.#holding += 1;
     if (this.#holding === 1) this.#response.on("pipe", (stream) => this.streams.watchPiped(stream));
@@ -183,7 +184,7 @@ export class Exchange {
 
   /** What the app sends, or a hook of it instead. */
   watchSent(payload: unknown): void {
-    if (this.#holding > 0) this.streams.watch(payload);
+    if (this.isHolding) this.streams.watch(payload);
     // When a stream breaks, the framework closes the connection, and afterwards that looks like a caller who has left.
     else if (isStream(payload)) this.watch();
   }
@@ -315,47 +316,6 @@ export class Exchange {
     this.watchSent(payload);
   }
 
-  /**
-   * Over HTTP/2, Node says that an answer went out, or that a caller has reset the request without an error in the middle of
-   * it, only when it is through with the body as well. The rest of that may never come. This tells it in such a case, if the
-   * request holds something. Answers with a function that stops it.
-   */
-  protected whenAnsweredBeforeBody(tell: () => void): () => void {
-    if (!("stream" in this.#request) || this.#holding === 0) return () => undefined;
-    const { stream, method } = this.#request;
-    // Most requests bring no body, or one that was read before their handler ran. Node tells the end of those by itself.
-    if (stream.endAfterHeaders || stream.readableEnded) return () => undefined;
-    const isHead = method === "HEAD";
-    let timer: NodeJS.Timeout | undefined;
-    let isWaiting = true;
-    const isStuck = () =>
-      // Without an answer, it is the caller who has left. And a request that was destroyed never says that it was read.
-      this.#response.writableEnded &&
-      !stream.readableEnded &&
-      // Node closes a stream by itself whose body nobody has touched, but not after a HEAD that still has one to come.
-      ((isHead && !stream.state.remoteClose) || stream.readableFlowing !== null);
-    const look = () => {
-      if (isStuck()) tell();
-    };
-    const lookForReset = () => {
-      if (!isWaiting || timer !== undefined || !isStuck()) return;
-      timer = setInterval(() => {
-        // Not `closed`: an app may close the stream to end the upload, and its answer still goes out then.
-        const isForgotten = stream.state.state === FORGOTTEN;
-        if (isForgotten || stream.destroyed) clearInterval(timer);
-        if (isForgotten) tell();
-      }, LOOK_FOR_RESET_EVERY_MS).unref();
-    };
-    // Of an answer to a HEAD, `finish` tells when the request arrives.
-    this.onChange(isHead ? () => setImmediate(look) : lookForReset);
-    stream.once("finish", look);
-    return () => {
-      isWaiting = false;
-      clearInterval(timer);
-      stream.off("finish", look);
-    };
-  }
-
   /** The connection has closed, perhaps for the second time. */
   protected afterClose(): void {}
 
@@ -390,20 +350,12 @@ export class Exchange {
   #leave(): void {
     this.#hasLeft = true;
     this.#isOver = true;
-    if ("stream" in this.#request) this.#keepUnseenStatus();
-  }
-
-  /** Over HTTP/2, Node forgets the status that an app writes by itself for a caller who has left. */
-  #keepUnseenStatus(): void {
-    const response = this.#response;
-    response.writeHead = wrapMethod(response.writeHead, (writeHead) => (status, ...more) => {
-      // The first status stands, as for a caller who stays. One that no answer can have is left to Node.
-      if (!this.isWorkedOut && status >= 200 && status < 600) {
-        response.statusCode = status;
+    if ("stream" in this.#request)
+      keepStatusForNobody(this.#response, () => {
+        const isFirst = !this.isWorkedOut;
         this.#isWorkedOut = true;
-      }
-      return Reflect.apply(writeHead, response, [status, ...more]);
-    });
+        return isFirst;
+      });
   }
 
   #close(): void {

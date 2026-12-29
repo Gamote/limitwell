@@ -18,6 +18,8 @@ class UnusedLimits {
   readonly #adapter: Adapter;
   readonly #named = new Set<string>();
   #timer: NodeJS.Timeout | undefined;
+  #apps = 0;
+  #wasTold = false;
 
   constructor(adapter: Adapter) {
     this.#adapter = adapter;
@@ -28,12 +30,21 @@ class UnusedLimits {
     for (const limit of Object.keys(callers)) this.#named.add(limit);
   }
 
-  /** Once an app is ready. */
-  tellLater(): void {
+  /** Once an app is ready. Answers with a function for when it closes, since the timer keeps the limits in memory. */
+  tellLater(): () => void {
+    this.#apps += 1;
     this.#timer ??= setTimeout(() => this.#tell(), TOLD_AFTER_MS).unref();
+    return () => {
+      this.#apps -= 1;
+      if (this.#apps > 0) return;
+      clearTimeout(this.#timer);
+      this.#timer = undefined;
+    };
   }
 
   #tell(): void {
+    if (this.#wasTold) return;
+    this.#wasTold = true;
     const adapter = this.#adapter;
     for (const limit of adapter.kinds.keys())
       if (!this.#named.has(limit) && !adapter.wasAsked(limit))

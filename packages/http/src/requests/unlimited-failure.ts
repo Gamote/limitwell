@@ -10,11 +10,13 @@ export function reportUnlimitedFailure(
   request: object,
   notAsked: readonly RouteLimit[],
 ): void {
+  const { limitFirst } = framework.advice;
+  if (limitFirst === undefined) return;
   const limit = notAsked.filter(isAttempt).find((one) => !isSkipped(one, request));
   if (limit === undefined) return;
   const whatToDo = limit.isLate
     ? "Name a caller that is known on arrival, or check the password in the handler"
-    : "Register the plugin before the hook that checks the password. A limit that needs its user is then marked with beforeHandler";
+    : limitFirst;
   adapter.notice({
     code: NoticeCode.FAILURE_NOT_LIMITED,
     limit: limit.name,
@@ -39,7 +41,7 @@ export function reportMissedFailures(
     code: NoticeCode.FAILURE_NOT_SEEN,
     limit,
     route: framework.routeName(request),
-    message: `this route has refused ${count} attempts with ${all}, and \`failed\` called none of them a failure. If one of these is your answer to a wrong password, guesses are not limited here. Let \`failed\` answer true for it, such as \`(request, reply) => reply.statusCode === ${status}\``,
+    message: `this route has refused ${count} attempts with ${all}, and \`failed\` called none of them a failure. If one of these is your answer to a wrong password, guesses are not limited here. Let \`failed\` answer true for it, such as \`${framework.advice.failed(status ?? 401)}\``,
   });
 }
 

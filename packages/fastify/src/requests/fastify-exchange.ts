@@ -1,4 +1,10 @@
-import { bringsBody, Exchange, RequestField, wrapMethod } from "@limitwell/http";
+import {
+  bringsBody,
+  Exchange,
+  RequestField,
+  tellAnsweredBeforeBody,
+  wrapMethod,
+} from "@limitwell/http";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { readError } from "./read-error.js";
 
@@ -104,7 +110,12 @@ export class FastifyExchange extends Exchange {
         this.#wentOnUnanswered = this.callerLeft && !this.isAnswered;
         goOn();
       });
-    const stopLooking = this.whenAnsweredBeforeBody(goOnNow);
+    const stopLooking = this.isHolding
+      ? tellAnsweredBeforeBody(this.#request.raw, this.#reply.raw, {
+          onChange: (listener) => this.onChange(listener),
+          tell: goOnNow,
+        })
+      : () => undefined;
     // Without one, Fastify writes the error into its log, and nobody goes on.
     then.call(this.#reply, goOnNow, fail && ((error) => stopWaiting(() => fail(error))));
     if (this.#isClosed) this.#lookAgain();

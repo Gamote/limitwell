@@ -17,13 +17,13 @@ export type CostOption<L extends LimitMap, Request> = [UnitsAt<L, keyof L>] exte
 declare const limit: unique symbol;
 
 /**
- * Checks what `protect.route` is given without options. It has to name a limit, or it would do nothing. That is a mistake
- * also when only one half of a condition names none: `protect.route(user ? { perUser } : {})`. The sentence belongs to a
- * property that no editor offers, or it would stand among the names of the limits.
+ * Checks what `Calls`, such as `protect.route`, is given. It has to name a limit, or it would do nothing. That is a
+ * mistake also when only one half of a condition names none: `protect.route(user ? { perUser } : {})`. The sentence
+ * belongs to a property that no editor offers, or it would stand among the names of the limits.
  */
-export type CheckRoute<L extends LimitMap, Who> =
+export type CheckRoute<L extends LimitMap, Who, Calls extends string> =
   true extends NamesNothing<Who>
-    ? { readonly [limit]: "Name at least one limit, or leave protect.route() out" } & {
+    ? { readonly [limit]: `Name at least one limit, or leave ${Calls}() out` } & {
         readonly [Name in keyof L]?: unknown;
       }
     : {

@@ -37,7 +37,7 @@ export interface Protect<L extends LimitMap> extends FastifyPluginAsync<WhoPerRe
    * `await` is missing, the app doesn't start. When it is never registered, that is only reported. For a limit that is
    * registered for all, the route's own function names the caller, so `{ perUser: () => skip }` leaves it out here.
    */
-  route<Who extends WhoPerRequest<L>>(who: CheckRoute<L, Who> & Who): Route;
+  route<Who extends WhoPerRequest<L>>(who: CheckRoute<L, Who, "protect.route"> & Who): Route;
   /**
    * Limits for one route, with options. `await app.register(protect)` has to stand above it, as without options. An
    * option holds for the limits that are registered for all too, so here `who` may name none:

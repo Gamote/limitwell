@@ -60,7 +60,7 @@ export function fastifyLimits<const L extends LimitMap>(
 }
 
 function createPlugin(adapter: Adapter, given: unknown) {
-  const options = checkOptions(adapter, given, "fastifyLimits");
+  const options = checkOptions(adapter, given, "fastifyLimits", onFastify.advice);
   refuseNamesOfFastify(adapter);
   const limiter: Limiter = { adapter, options, framework: onFastify };
   const requests: LimitedRequests = new RequestField("limitwell.request");
@@ -114,10 +114,15 @@ function createPlugin(adapter: Adapter, given: unknown) {
     checkNames();
     unseen.lookIn(app);
     lookAtTrust(app);
+    let forget: (() => void) | undefined;
     app.addHook("onReady", (done) => {
       // By now another limiter may stand around this one.
       checkNames();
-      unused.tellLater();
+      forget = unused.tellLater();
+      done();
+    });
+    app.addHook("onClose", (_app, done) => {
+      forget?.();
       done();
     });
     addHooks(app, limiter, requests, openApp);

@@ -32,11 +32,14 @@ const BODY_IS_LOST = "The caller left before all of its body was read, so the ha
  *
  * A framework calls these in this order, and goes on only after `true`:
  *
- * - `arrive` before anything else of the app, or work is done for a request that is refused.
+ * - `arrive` before the work that the limits are for, or it is done for a request that is refused.
  * - `beginBody` and `readBody` around the hooks that may look at the body on its way, and `endBody` when it is there.
  *   Without them, whoever sends a body slowly keeps its place at a limit on failures.
  * - `beginHandler` after every hook, for limits that need the body, or a user whom a hook finds.
  * - `handle` around the handler, or its place goes when the answer is out although it still works.
+ *
+ * Where an app puts its limits between its own functions, as middleware, only the first and the last are called. What the
+ * last one runs then gives nothing back, and the request is over with its answer.
  */
 export class LimitedRequest implements Surroundings, Origin {
   readonly limiter: Limiter;
@@ -45,6 +48,7 @@ export class LimitedRequest implements Surroundings, Origin {
   readonly exchange: Exchange;
   readonly route: RouteLimits;
   readonly app: OpenApp;
+  readonly isCounted: Surroundings["isCounted"];
   counted: NamedCallers["who"] | undefined;
   arrivedFrom: string | undefined;
   readonly #questions: Questions;
@@ -58,13 +62,14 @@ export class LimitedRequest implements Surroundings, Origin {
   #handler: HandlerRun | undefined;
 
   constructor(about: Omit<Surroundings, "counted" | "address">) {
-    const { limiter, request, reply, exchange, route, app } = about;
+    const { limiter, request, reply, exchange, route, app, isCounted } = about;
     this.limiter = limiter;
     this.request = request;
     this.reply = reply;
     this.exchange = exchange;
     this.route = route;
     this.app = app;
+    this.isCounted = isCounted;
     this.#questions = route.when(exchange.readsBody);
     if (route.needsHold) this.#openWork();
   }
@@ -147,8 +152,16 @@ export class LimitedRequest implements Surroundings, Origin {
   }
 
   #nameAgain(): void {
-    if (this.counted !== undefined && this.route.isNamedAgain())
-      reportKnownLater(this.limiter, this.request, this.#questions.onArrival, this.counted);
+    const { signInFirst } = this.limiter.framework.advice;
+    if (this.counted === undefined || signInFirst === undefined) return;
+    if (this.route.isNamedAgain())
+      reportKnownLater(
+        this.limiter,
+        this.request,
+        this.#questions.onArrival,
+        this.counted,
+        signInFirst,
+      );
   }
 
   /** This may run outside of every hook, where nobody else answers an error. */
@@ -179,7 +192,11 @@ export class LimitedRequest implements Surroundings, Origin {
     const named = nameCallers(limits, this.request, this.counted, this);
     if (this.route.isAddressWatched()) this.#watchAddress(named.who);
     this.counted = this.counted === undefined ? named.who : { ...this.counted, ...named.who };
-    return this.route.needsHold ? this.#askAndHold(limits, named) : this.#askOnly(limits, named);
+    const isNew = (limit: RouteLimit) => !this.isCounted?.(limit, named.who[limit.name]);
+    const left = this.isCounted === undefined ? limits : limits.filter(isNew);
+    if (left.length === 0) return true;
+    const asked = left.length === limits.length ? named : pick(named, left);
+    return this.route.needsHold ? this.#askAndHold(left, asked) : this.#askOnly(left, asked);
   }
 
   isDetached(): boolean {
@@ -277,4 +294,8 @@ export class LimitedRequest implements Surroundings, Origin {
     limiter.framework.fail(reply, makeCallerLeftError(why));
     return false;
   }
+}
+
+function pick({ who, faults }: NamedCallers, limits: readonly RouteLimit[]): NamedCallers {
+  return { who: Object.fromEntries(limits.map(({ name }) => [name, who[name]])), faults };
 }
