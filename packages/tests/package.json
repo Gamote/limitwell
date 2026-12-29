@@ -14,6 +14,7 @@
     "@limitwell/hono": "workspace:*",
     "@limitwell/metrics-prometheus": "workspace:*",
     "@limitwell/nestjs": "workspace:*",
+    "@limitwell/nextjs": "workspace:*",
     "@limitwell/store-redis": "workspace:*",
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
@@ -34,6 +35,9 @@
     "ioredis": "catalog:",
     "iovalkey": "catalog:",
     "limitwell": "workspace:*",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "redis": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

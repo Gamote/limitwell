@@ -107,9 +107,6 @@ declare module "mercurius" {
   };
   export default mercurius;
 }
-declare module "next/headers" {
-  export function headers(): Promise<Headers>;
-}
 declare module "pg" {
   export class DatabaseError extends Error {}
   export interface PoolClient {
@@ -132,6 +129,20 @@ declare module "pg" {
   }
 }
 `;
+
+/** The pages whose examples stand in an app of Next.js, and the settings that `create-next-app` gives it. */
+const ofNext = ["docs/**/nextjs.md/**/*", "packages/nextjs/**/*"];
+const ofNewNextApp = {
+  target: "ES2017",
+  lib: ["dom", "dom.iterable", "esnext"],
+  module: "esnext",
+  moduleResolution: "bundler",
+  types: ["node"],
+  strict: true,
+  skipLibCheck: true,
+  noEmit: true,
+  paths: { "@/*": ["./docs/frameworks/nextjs.md/*"] },
+};
 
 /** A longer line can't be read, such as one that holds a whole script for Redis. */
 const LONGEST_LINE = 1000;
@@ -167,17 +178,27 @@ interface SourceMap {
 
 class PackageCheckError extends Error {}
 
-function run(command: string, args: readonly string[], cwd: string): string {
+/** `isExpected` looks at one error of the program, with its details. */
+function run(
+  command: string,
+  args: readonly string[],
+  cwd: string,
+  isExpected: (error: string) => boolean = () => false,
+): string {
   const result = spawnSync(command, args, {
     cwd,
     encoding: "utf8",
     env: { ...process.env, PWD: cwd },
   });
   const output = `${result.stdout}${result.stderr}`.trim();
-  if (result.status !== 0)
+  const isWrong = (error: string) => !isExpected(error);
+  if (result.status !== 0 && output.split(/\n(?=\S)/).some(isWrong))
     throw new PackageCheckError(`${command} ${args.join(" ")} failed:\n${output}`);
   return output;
 }
+
+/** The types of Next.js name packages that no app has, and change one of Node's. So its apps don't check the types of any package. */
+const isWithinNext = (error: string) => /^[^(]*\/node_modules\/(next|@types\/node)\//.test(error);
 
 /** Writes every example of the tracked Markdown files to a file of its own. A compiler error names the page. */
 function writeExamples(folder: string): number {
@@ -409,6 +430,7 @@ function writeReferenceChecks(app: string, installed: ReadonlyMap<string, Instal
       fastify,
       hono: find("@limitwell/hono"),
       nestjs: find("@limitwell/nestjs"),
+      nextjs: find("@limitwell/nextjs"),
       prometheus: find("@limitwell/metrics-prometheus"),
       redis: find("@limitwell/store-redis"),
     },
@@ -429,7 +451,7 @@ function check(work: string): { packages: number; examples: number; functions: n
   }
   writeFileSync(path.join(app, "package.json"), JSON.stringify({ type: "module" }));
   mkdirSync(path.join(app, "src"));
-  const parts = ["app", "on-hono"];
+  const parts = ["app", "on-hono", "on-next"];
   for (const part of parts)
     copyFileSync(
       path.join(tests, "test", "consumer", `${part}.ts`),
@@ -474,16 +496,24 @@ function check(work: string): { packages: number; examples: number; functions: n
         lib: ["ES2024"],
         // Node runs a .ts file as it is, and then imports name the file with this ending.
         allowImportingTsExtensions: true,
-        // The alias that a new Next.js app has.
-        paths: { "@/*": ["./docs/frameworks/nextjs.md/*.ts"] },
+        // A bundler finds these without the ending.
+        paths: {
+          "@/*": ["./docs/frameworks/nextjs.md/*.ts"],
+          "next/*": ["../node_modules/next/*.d.ts"],
+        },
       },
       files: [],
       include: ["."],
+      exclude: ofNext,
     }),
+  );
+  writeFileSync(
+    path.join(app, "examples", "tsconfig.next.json"),
+    JSON.stringify({ compilerOptions: ofNewNextApp, include: ofNext }),
   );
   try {
     run(process.execPath, [oldestTsc, "-p", path.join(app, "tsconfig.oldest.json")], app);
-    run(process.execPath, [tsc, "-p", app], app);
+    run(process.execPath, [tsc, "-p", app], app, isWithinNext);
   } catch (error) {
     if (error instanceof PackageCheckError && error.message.includes("cannot be named"))
       throw new PackageCheckError(`${error.message}\n${unnameable}`);
@@ -491,7 +521,10 @@ function check(work: string): { packages: number; examples: number; functions: n
   }
   compileWithOldSettings(app, packages);
   // Without any file to compile, the compiler reports an error.
-  if (examples > 0) run(process.execPath, [tsc, "-p", path.join(app, "examples")], app);
+  if (examples > 0) {
+    run(process.execPath, [tsc, "-p", path.join(app, "examples")], app, isWithinNext);
+    run(process.execPath, [tsc, "-p", path.join(app, "examples", "tsconfig.next.json")], app);
+  }
   run(process.execPath, [path.join(app, "reference.js")], app);
   for (const part of parts) {
     const declarations = readFileSync(path.join(app, "out", `${part}.d.ts`), "utf8");

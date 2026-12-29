@@ -4,6 +4,7 @@
  */
 export { markBeforeHandler } from "./callers/before-handler.js";
 export { type Callers, checkCallers } from "./callers/callers.js";
+export { CallersAhead } from "./callers/callers-ahead.js";
 export {
   type AddressSource,
   BODY_SENT_ON,
@@ -18,6 +19,7 @@ export { StatusExchange } from "./node/status-exchange.js";
 export { PartExchange, UnsentResponse } from "./node/unsent-response.js";
 export { watchCalls, wrapMethod } from "./node/wrap-method.js";
 export { refuseSameNames } from "./refusals/draft-12.js";
+export { CLIENT_CLOSED_REQUEST, isCallerLeftError } from "./requests/caller-left-error.js";
 export { describeAllHeld } from "./requests/describe-all-held.js";
 export {
   type Advice,
@@ -45,4 +47,5 @@ export { holdsPlace, isAttempt, type RouteLimit, RouteLimits } from "./routes/ro
 export type { CheckRoute, CostOption } from "./routes/route-options.js";
 export { findUnusedLimits, type UnusedLimits } from "./routes/unused-limits.js";
 export type { Exchange } from "./web/exchange.js";
-export { WebExchange } from "./web/web-exchange.js";
+export { isResponse } from "./web/is-response.js";
+export { isSpent, WebExchange } from "./web/web-exchange.js";

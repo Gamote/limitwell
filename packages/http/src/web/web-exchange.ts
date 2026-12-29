@@ -152,6 +152,11 @@ export abstract class WebExchange extends Exchange {
   }
 }
 
+/** Such as an answer from `fetch` that the app has read already. Nobody can send it, or make another one of it. */
+export function isSpent({ body, bodyUsed, status }: Response): boolean {
+  return bodyUsed || body?.locked === true || status === 0;
+}
+
 interface Parts {
   readonly body: ReadableStream;
   readonly init: ResponseInit;

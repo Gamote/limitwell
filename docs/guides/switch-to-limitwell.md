@@ -94,6 +94,28 @@ From [`rate-limiter-flexible`](https://github.com/animir/node-rate-limiter-flexi
 | `get` and `consume` around a login | [`failures`](protect-a-login.md) with `run`                                                           |
 | A store in another database        | Redis, Valkey, memory, [Postgres](../stores/on-postgres.md) or [your own](../stores/another-store.md) |
 
+From [`@upstash/ratelimit`](https://github.com/upstash/ratelimit-js), for the [package for Next.js](../frameworks/nextjs.md):
+
+| You have                                               | You write                                                                                                                                               |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Ratelimit.slidingWindow(100, "1 m")` or `fixedWindow` | `rate(100, { minutes: 1 })`                                                                                                                             |
+| `Ratelimit.tokenBucket(5, "10 s", 50)`                 | `rate(5, { seconds: 10 }, { burst: 50 })`                                                                                                               |
+| `redis: Redis.fromEnv()`                               | [`store: redis(client, { app: "shop" })`](../stores/redis.md), with a client that keeps its connection, such as ioredis                                 |
+| `limit(id)` and `success` in a route or in `proxy.ts`  | [`limiter({ perUser: … }, handler)`](../frameworks/nextjs.md). In a server action [`limits.take()`](../reference/calls.md#limitstake), and look at `ok` |
+| `remaining` and `reset`, for headers                   | [`headers: true`](../reference/nextjs.md#headers). `X-RateLimit-Reset` is a number of seconds from now, and no time of day                              |
+| A `Ratelimit` for each plan                            | One limit with [a number for each plan](offer-plans.md)                                                                                                 |
+| Several `Ratelimit`, one after the other               | All of them in one call. A request that one refuses [costs nothing at the others](../limits/several-limits.md)                                          |
+| `limit(id, { rate: 5 })`                               | [`counts` and `cost`](../limits/costs.md)                                                                                                               |
+| `blockUntilReady(id, 30_000)`                          | [`overLimit: { waitUpTo: { seconds: 30 } }`](../limits/waiting.md)                                                                                      |
+| `getRemaining`, `resetUsedTokens`                      | [`inspect` and `reset`](let-someone-back-in.md)                                                                                                         |
+| `dynamicLimits`                                        | [A function](change-limits-in-an-emergency.md) that gives the number                                                                                    |
+| `timeout`, after which everybody gets in               | Nothing. Each server counts alone by default while the store is away                                                                                    |
+| `analytics`                                            | [Metrics](watch-your-limits.md) of your own. There is no dashboard                                                                                      |
+| `pending` and `waitUntil`                              | Nothing                                                                                                                                                 |
+| `enableProtection`, a list of callers to refuse        | Your own check, before the limit                                                                                                                        |
+
+Limitwell talks to Redis over a connection, and not over HTTP. So on the Edge runtime, on Cloudflare Workers and with `MultiRegionRatelimit`, stay with Upstash. We haven't tried Limitwell with the databases of Upstash, so let [both count](#2-let-both-count) on a test system first if you keep yours.
+
 ## 2. Let both count
 
 Add `overLimit: OverLimit.LOG_ONLY` to each limit, and check Limitwell first. It counts everything and refuses nobody:

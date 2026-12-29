@@ -183,7 +183,7 @@ const check = await limits.run({ signIns: email }, () => checkPassword(email, pa
 });
 ```
 
-At a route of Fastify, [Express](express.md#failed), [Hono](hono.md#failed) or [NestJS](nestjs.md#failed), `failed` looks at what the route sends:
+At a route of Fastify, [Express](express.md#failed), [Hono](hono.md#failed), [NestJS](nestjs.md#failed) or [Next.js](nextjs.md#failed), `failed` looks at what the route sends:
 
 ```js
 const limiter = fastifyLimiter(limits, {
@@ -212,6 +212,7 @@ Limitwell couldn't see when the work behind a route ended, mostly because its ca
 | Nobody could see the end               | Write the handler `async`, or return a promise that ends with the work               |
 | Nobody answered, on Express            | [End the answer](../frameworks/express.md#slow-work) when the signal stops your work |
 | The answer broke off, on Hono          | [Stop the stream with the signal](../frameworks/hono.md#streams)                     |
+| The answer broke off, in Next.js       | [Stop the stream with the signal](../frameworks/nextjs.md#streams)                   |
 | It opened a WebSocket, on Hono         | [Hold its place yourself](../frameworks/hono.md#websockets)                          |
 
 If your handler writes into a stream, end it when the signal tells you to. Behind `@fastify/compress`, the `close` of the request or of the stream comes too late, and Limitwell gives the place back only after 30 seconds.

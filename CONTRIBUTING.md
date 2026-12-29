@@ -21,6 +21,7 @@ pnpm check
 | `packages/express/`            | The middleware for Express                                    |
 | `packages/hono/`               | The middleware for Hono                                       |
 | `packages/nestjs/`             | The module and the decorators for NestJS                      |
+| `packages/nextjs/`             | The limiter for the App Router of Next.js                     |
 | `packages/http/`               | What all web frameworks share. It is built into each of them. |
 | `packages/metrics-prometheus/` | The metrics for Prometheus                                    |
 | `packages/tests/`              | Tests that use several packages. It isn't published.          |

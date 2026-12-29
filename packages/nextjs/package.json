@@ -1,0 +1,80 @@
+{
+  "name": "@limitwell/nextjs",
+  "version": "0.0.0",
+  "description": "Rate limits, failed attempts and open requests for each caller of a Next.js app, in memory or Redis.",
+  "keywords": [
+    "nextjs",
+    "next",
+    "next.js",
+    "route-handler",
+    "middleware",
+    "rate-limit",
+    "rate-limiter",
+    "rate-limiting",
+    "ratelimit",
+    "throttle",
+    "concurrency",
+    "concurrency-limit",
+    "brute-force",
+    "redis",
+    "valkey",
+    "typescript"
+  ],
+  "homepage": "https://github.com/Gamote/limitwell#readme",
+  "bugs": {
+    "url": "https://github.com/Gamote/limitwell/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gamote/limitwell.git",
+    "directory": "packages/nextjs"
+  },
+  "license": "MIT",
+  "author": "David Gamote",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && rolldown -c ../../rolldown.config.ts",
+    "prepack": "pnpm build",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "limitwell": "workspace:^",
+    "next": "^16.0.0"
+  },
+  "devDependencies": {
+    "@limitwell/http": "workspace:*",
+    "@types/node": "catalog:",
+    "limitwell": "workspace:*",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

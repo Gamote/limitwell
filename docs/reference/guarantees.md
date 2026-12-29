@@ -41,6 +41,7 @@ Your app keeps answering, unless you chose [`StoreDown.REFUSE`](settings.md#when
 - Each process begins a count of its own. A `rate` and `failures` start at zero, so someone without tries left gets all of them again, in each process. A quota or a block goes on from what the process saw last, if it has seen the caller. A caller who was refused right before stays refused for about a second
 - After a few requests without an answer, Limitwell leaves the store alone for some seconds. So an outage doesn't slow every request down
 - Once your client is connected again, everything counts in the store again, after about five seconds at most. What the processes counted meanwhile isn't added
+- Limitwell looks for the store again when a request comes, and doesn't let that request wait. So after a quiet time, the first one or two can still find the store away
 - If the store goes away again soon after, each process goes on with the count that it began
 
 If a replica takes over, the last moments can be missing from the counts, since Redis answers before its replicas know. So a few more requests can get in. The end of work can be missing too: its place then stays taken for up to half a minute, and others wait or are refused meanwhile. An attempt that went well then counts as failed. If the replica has no counts at all, your log says [`STORE_FORGETS`](notices.md#store-forgets).
@@ -93,6 +94,6 @@ To make Limitwell forget someone earlier, call [`limits.reset()`](calls.md#limit
 - It doesn't stop a flood that is larger than your server can take. That has to happen in front of your app
 - It doesn't slow a download down. You can [count megabytes](../guides/limit-uploads-and-downloads.md#limit-how-much) instead
 - It doesn't let important callers go first. Give them a limit of their own
-- It doesn't see work that you start and don't wait for. Hold a place for it with [`limits.hold()`](calls.md#limitshold). Work beside the answer [on Fastify](../frameworks/fastify.md#slow-work), or after it [on Express](../frameworks/express.md#slow-work) and [on Hono](../frameworks/hono.md#slow-work), can lose its place too
+- It doesn't see work that you start and don't wait for. Hold a place for it with [`limits.hold()`](calls.md#limitshold). Work beside the answer [on Fastify](../frameworks/fastify.md#slow-work), or after it [on Express](../frameworks/express.md#slow-work), [on Hono](../frameworks/hono.md#slow-work) and [in Next.js](../frameworks/nextjs.md#slow-work), can lose its place too
 - It doesn't notice a deadlock. Work that holds a place, and wants another one at the same limit, can wait for itself, also while places are free
 - It isn't made for billing. A store can lose its data, so bill from your own database

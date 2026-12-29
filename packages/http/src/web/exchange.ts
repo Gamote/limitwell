@@ -141,7 +141,8 @@ export abstract class Exchange {
   /** A limiter holds something for the request from now on. */
   startHolding(): void {}
 
-  stopHolding(): void {}
+  /** `givenBack` ends when the store knows of it too. */
+  stopHolding(_givenBack: readonly Promise<unknown>[]): void {}
 
   /**
    * The app may look whether the caller has left, until all of its answer is out. Answers whether the request may be over

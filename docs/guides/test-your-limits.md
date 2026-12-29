@@ -35,7 +35,7 @@ test("the fourth request in a minute is refused", async (t) => {
 });
 ```
 
-In your own tests, build your app with new limits, such as `buildApp(makeLimits())`, and send it requests in place of `take`. On [Hono](#with-hono) that needs no server. In NestJS, [clear the counts](#in-nestjs) instead.
+In your own tests, build your app with new limits, such as `buildApp(makeLimits())`, and send it requests in place of `take`. On [Hono](#with-hono) that needs no server. In [NestJS](#in-nestjs) and in [Next.js](#in-nextjs), clear the counts instead.
 
 Limitwell reads the time from `Date.now()`. In Vitest, move it with `vi.useFakeTimers({ toFake: ["Date"] })` and `vi.setSystemTime()`. In Jest, use `jest.spyOn(Date, "now").mockReturnValue(later)`.
 
@@ -136,6 +136,49 @@ beforeEach(async () => {
 ```
 
 Name the caller as your own function does, here with `addressKey`. With another name, `reset` finds nothing to clear and answers `false`.
+
+## In Next.js
+
+Set up Vitest [as Next.js shows](https://nextjs.org/docs/app/guides/testing/vitest), with `tsconfigPaths` for the imports that begin with `@/`. In `lib/limits.ts`, count in memory while tests run:
+
+<!-- ts
+import { redis } from "@limitwell/store-redis";
+import { Redis } from "ioredis";
+const client = new Redis();
+-->
+```ts
+import { memory } from "limitwell";
+
+const isTest = process.env.NODE_ENV === "test";
+export const store = isTest ? memory() : redis(client, { app: "shop" });
+```
+
+A route is a function, so import it and call it. All tests in a file share the limits of `lib/limits.ts`, so clear the counts before each one:
+
+```ts
+// tests/things.test.ts
+import { addressKey } from "limitwell";
+import { NextRequest } from "next/server";
+import { beforeEach, expect, test } from "vitest";
+import { GET } from "@/app/api/things/route";
+import { limits } from "@/lib/limits";
+
+const headers = { "x-forwarded-for": "203.0.113.7" };
+const ask = () => GET(new NextRequest("http://localhost/api/things", { headers }), {});
+
+beforeEach(async () => {
+  await limits.reset({ perVisitor: addressKey("203.0.113.7") });
+});
+
+test("the 101st request is refused", async () => {
+  for (let i = 0; i < 100; i++) expect((await ask()).status).toBe(200);
+  expect((await ask()).status).toBe(429);
+});
+```
+
+`cookies()` and `headers()` of Next.js throw an error in such a test. A function that names the caller works in both places if it reads `request.cookies` and `request.headers`.
+
+Next.js reads `matcher` itself, so test a limit in `proxy.ts` with a request to your running app.
 
 ## With Jest
 

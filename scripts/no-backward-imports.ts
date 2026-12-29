@@ -55,6 +55,11 @@ const FOLDERS = {
     "requests", // the middleware, and what the shared part leaves to Hono
     ".",
   ],
+  nextjs: [
+    "callers", // who is counted
+    "requests", // the way of a request, and what the shared part leaves to Next.js
+    ".",
+  ],
   nestjs: [
     "callers", // who is counted
     "routes", // which limits a method has to pass, and whether NestJS sends it requests

@@ -48,7 +48,7 @@ Call `setCost` inside the loop, because many users leave in the middle. The sign
 
 ## Return a stream
 
-Next.js and others want a `Response` before the work begins. With the [package for Hono](../frameworks/hono.md#streams), the limiter at the route takes the place and gives it back, and your loop calls `limiter.held(c)?.setCost()`. Elsewhere the loop stays the same, with `hold` before it and `end` after it:
+Some frameworks want a `Response` before the work begins. With the packages for [Hono](../frameworks/hono.md#streams) and [Next.js](../frameworks/nextjs.md#streams), the limiter at the route takes the place and gives it back, and your loop calls `limiter.held()`. Elsewhere the loop stays the same, with `hold` before it and `end` after it:
 
 <!-- ts
 import { limits } from "./chat.ts";

@@ -105,8 +105,7 @@ export class OpenWork {
     this.#watchFailed(failed);
     if (failed) this.#countWithoutPlace();
     if (this.#endIsUnseen()) this.#reportUnseenEnd();
-    for (const held of this.#held) void held.end({ failed });
-    this.#with.exchange.stopHolding();
+    this.#with.exchange.stopHolding(this.#held.map((held) => held.end({ failed })));
   }
 
   /** Was something tried, and did it fail? */

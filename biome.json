@@ -28,7 +28,8 @@
               "**/packages/express/src/**",
               "**/packages/fastify/src/**",
               "**/packages/hono/src/**",
-              "**/packages/nestjs/src/**"
+              "**/packages/nestjs/src/**",
+              "**/packages/nextjs/src/**"
             ]
           }
         },

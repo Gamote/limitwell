@@ -13,18 +13,19 @@ export async function check(userId: string) {
   const answer = await limits.take({ perUser: userId });
   if (answer.ok) return undefined;
 
-  const seconds = answer.retryAfterSeconds;
+  const { retryAfterMs, retryAfterSeconds } = answer;
+  if (retryAfterMs === undefined) return { status: 429, headers: {}, body: "Try again later" };
   return {
     status: 429,
-    headers: seconds === undefined ? {} : { "Retry-After": `${seconds}` },
-    body: { message: `Too many requests. Try again in ${seconds ?? "a few"} seconds` },
+    headers: { "Retry-After": `${retryAfterSeconds}` },
+    body: `Too many requests. Try again in ${Math.ceil(retryAfterMs / 1_000)} seconds`,
   };
 }
 ```
 
 The time is missing when nobody knows it, such as when [slow work](../limits/concurrency.md) is still running.
 
-`retryAfterSeconds` is up to a fifth longer than it has to be, or a second or two for a short wait, and a little different each time. So callers who were refused together don't come back together. For your own code, use the exact `retryAfterMs`.
+`retryAfterSeconds` is up to a fifth longer than it has to be, or a second or two for a short wait, and a little different each time. So programs that were refused together don't come back together. For people and for your own code, use the exact `retryAfterMs`.
 
 ## When it isn't a 429
 

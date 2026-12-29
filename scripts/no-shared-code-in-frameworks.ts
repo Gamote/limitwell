@@ -21,6 +21,9 @@ const WORDS = [
   "res.status",
 ];
 
+/** A framework whose package has an ordinary word for its name, by what a sentence calls it. */
+const CALLED: Readonly<Record<string, string>> = { next: "next.js" };
+
 const packages = path.resolve(import.meta.dirname, "../packages");
 
 interface Manifest {
@@ -56,7 +59,8 @@ const ofOne = found
       `only-what-is-its-own: packages/${file} doesn't use ${frameworks.join(" or ")}, so it belongs in packages/http`,
   );
 
-const all = new Set([...found.flatMap(({ frameworks }) => frameworks), ...WORDS]);
+const names = found.flatMap(({ frameworks }) => frameworks.map((one) => CALLED[one] ?? one));
+const all = new Set([...names, ...WORDS]);
 const shared = globSync("http/src/**/*.ts", { cwd: packages });
 const ofAll = shared.flatMap((file) => {
   const text = readFileSync(path.join(packages, file), "utf8").toLowerCase();

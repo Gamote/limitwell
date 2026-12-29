@@ -71,6 +71,14 @@ Everything by name. Each function has an entry with its arguments, their default
 | [`held()`](nestjs.md#held)                                  | Gives you what a request holds, such as its signal |
 | [`beforeHandler()`](nestjs.md#beforehandler)                | Checks a limit right before the handler            |
 
+## For Next.js
+
+| Name                                      | What it does                                            |
+| ----------------------------------------- | ------------------------------------------------------- |
+| [`nextLimiter()`](nextjs.md#nextlimiter)  | Makes your limiter for Next.js                          |
+| [`limiter()`](nextjs.md#limiter)          | Limits one route, or what your `proxy.ts` stands before |
+| [`limiter.held()`](nextjs.md#limiterheld) | Gives you what a request holds, such as its signal      |
+
 ## Constants
 
 `OverLimit.LOG_ONLY` and `"LOG_ONLY"` are the same. With the constant, your editor explains each value.

@@ -44,7 +44,7 @@ If you are new to Limitwell, read these three in order:
 - [Limit the jobs of each customer](guides/limit-the-jobs-of-each-customer.md): in a queue such as BullMQ
 - [Tell your callers](guides/tell-your-callers.md): what a refusal says, and when to come back
 - [Test your limits](guides/test-your-limits.md): without waiting for a minute
-- [Switch to Limitwell](guides/switch-to-limitwell.md): from `@fastify/rate-limit`, `express-rate-limit`, `hono-rate-limiter`, `@nestjs/throttler` or `rate-limiter-flexible`
+- [Switch to Limitwell](guides/switch-to-limitwell.md): from `@fastify/rate-limit`, `express-rate-limit`, `hono-rate-limiter`, `@nestjs/throttler`, `rate-limiter-flexible` or `@upstash/ratelimit`
 
 ## Run it in production
 
@@ -61,7 +61,7 @@ If you are new to Limitwell, read these three in order:
 - [Settings](reference/settings.md): everything that you write once, where your app starts
 - [Calls](reference/calls.md): everything that you call for a request
 - [Notices](reference/notices.md): what Limitwell writes to your log, and what to do about it
-- [Metrics](reference/metrics.md), the [Fastify package](reference/fastify.md), the [Express package](reference/express.md), the [Hono package](reference/hono.md), the [NestJS package](reference/nestjs.md) and the [Redis store](reference/redis.md)
+- [Metrics](reference/metrics.md), the [Fastify package](reference/fastify.md), the [Express package](reference/express.md), the [Hono package](reference/hono.md), the [NestJS package](reference/nestjs.md), the [Next.js package](reference/nextjs.md) and the [Redis store](reference/redis.md)
 
 If you know the name of a function, look it up in [the list of all functions](reference/README.md).
 
@@ -74,5 +74,6 @@ If you know the name of a function, look it up in [the list of all functions](re
 | [`@limitwell/express`](https://www.npmjs.com/package/@limitwell/express)                       | Limitwell as a middleware for Express                 |
 | [`@limitwell/hono`](https://www.npmjs.com/package/@limitwell/hono)                             | Limitwell as a middleware for Hono                    |
 | [`@limitwell/nestjs`](https://www.npmjs.com/package/@limitwell/nestjs)                         | Limitwell as a module and decorators for NestJS       |
+| [`@limitwell/nextjs`](https://www.npmjs.com/package/@limitwell/nextjs)                         | Limitwell for the App Router of Next.js               |
 | [`@limitwell/store-redis`](https://www.npmjs.com/package/@limitwell/store-redis)               | Counts in Redis or Valkey, shared by all your servers |
 | [`@limitwell/metrics-prometheus`](https://www.npmjs.com/package/@limitwell/metrics-prometheus) | Metrics for Prometheus                                |
