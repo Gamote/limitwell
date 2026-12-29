@@ -1,0 +1,23 @@
+"@limitwell/fastify@0.2.0":
+  dir: packages/fastify
+  intents:
+    - clean-owls-count
+    - early-bats-remember
+    - shaggy-wasps-smash
+    - slow-tools-run
+    - thick-horses-start
+"@limitwell/metrics-prometheus@0.1.1":
+  dir: packages/metrics-prometheus
+  intents:
+    - clean-owls-count
+"@limitwell/store-redis@0.1.1":
+  dir: packages/store-redis
+  intents:
+    - clean-owls-count
+limitwell@0.1.1:
+  dir: packages/limitwell
+  intents:
+    - calm-doors-open
+    - calm-seals-ask
+    - clean-owls-count
+    - early-bats-remember

@@ -1,6 +1,6 @@
 {
   "name": "limitwell",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Rate limits, failed attempts and open requests for each caller, decided together, in memory, Redis or a store of your own.",
   "keywords": [
     "rate-limit",

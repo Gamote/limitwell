@@ -1,6 +1,6 @@
 {
   "name": "@limitwell/fastify",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Rate limits, failed attempts and open requests for each caller of a Fastify app, in memory or Redis.",
   "keywords": [
     "fastify",

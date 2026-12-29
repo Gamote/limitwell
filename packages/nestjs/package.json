@@ -1,6 +1,6 @@
 {
   "name": "@limitwell/nestjs",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Rate limits, failed attempts and open requests for each caller of a NestJS app, in memory or Redis.",
   "keywords": [
     "nestjs",
