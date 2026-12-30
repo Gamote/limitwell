@@ -309,7 +309,7 @@ describeEachPlatform("limits on $platform", (platform) => {
     sent.on("error", () => undefined);
     await until(() => work.begun === 1);
     stopTime();
-    leave();
+    await leave();
     await settle();
     vi.advanceTimersByTime(60_000);
     work.end();

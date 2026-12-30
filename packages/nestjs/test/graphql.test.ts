@@ -679,7 +679,7 @@ describeEachPlatform("GraphQL on $platform", (platform) => {
 
     const second = app.begin("/graphql", { body: { query: "{ report health }" } });
     await until(() => work.begun === 2 && slow.begun === 2);
-    second.leave();
+    await second.leave();
     await until(() => signals.slice(2).every((signal) => signal?.aborted));
     slow.end();
     await settle();
@@ -790,7 +790,7 @@ describeEachPlatform("GraphQL on $platform", (platform) => {
     const left = async () => (await limits.inspect({ open: me })).open?.left;
     const first = app.begin("/graphql", { body: { query: "mutation { a: report b: report }" } });
     await until(() => work.begun === 1);
-    first.leave();
+    await first.leave();
     await settle();
     work.end();
     await until(async () => (await left()) === 1);
@@ -880,6 +880,22 @@ class Socket {
     const id = this.begin(text);
     await until(() => this.list(id).some(({ type }) => type === "complete" || type === "error"));
     return this.list(id)[0]?.["payload"] as Result;
+  }
+
+  /**
+   * Is through when the server has the answer to a ping that it sent before. The answer to the first message comes behind
+   * that ping, and the second message goes out behind our answer to it.
+   */
+  async answerPing(): Promise<void> {
+    for (let round = 0; round < 2; round += 1) {
+      const heard = this.#pongs();
+      this.#socket.send(JSON.stringify({ type: "ping" }));
+      await until(() => this.#pongs() > heard);
+    }
+  }
+
+  #pongs(): number {
+    return this.#told.filter(({ type }) => type === "pong").length;
   }
 
   close(): void {
@@ -1217,10 +1233,10 @@ describeEachPlatform("GraphQL over a WebSocket on $platform", (platform: Platfor
     other.begin('mutation { login(password: "right") }');
     await until(() => asked === 2);
     await settle();
-    // Fewer than the server's pings, which nobody answers while time stands still.
+    // The server pings every 12 seconds, and hangs up on whoever hasn't answered when the next ping is due.
     for (let step = 0; step < 4; step += 1) {
       vi.advanceTimersByTime(10_000);
-      await settle();
+      await Promise.all([one.answerPing(), other.answerPing()]);
     }
     work.end();
     await first.catch(() => undefined);

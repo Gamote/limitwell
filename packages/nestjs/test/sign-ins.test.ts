@@ -152,7 +152,7 @@ describeEachPlatform("failed attempts on $platform", (platform) => {
     for (const already of [0, 1]) {
       const attempt = app.begin("/login", wrong);
       await until(() => work.begun === already + 1);
-      attempt.leave();
+      await attempt.leave();
       await settle();
       work.end();
       await until(async () => (await limits(already)) === true);
@@ -189,7 +189,7 @@ describeEachPlatform("failed attempts on $platform", (platform) => {
     for (const already of [1, 2]) {
       const attempt = app.begin("/login", wrong);
       await until(() => work.begun === already);
-      attempt.leave();
+      await attempt.leave();
       await settle();
       work.end();
       await settle();
@@ -217,7 +217,7 @@ describeEachPlatform("failed attempts on $platform", (platform) => {
     const attempt = app.begin("/login", right);
     await until(() => work.begun === 1);
     expect(await left()).toBe(1);
-    attempt.leave();
+    await attempt.leave();
     await settle();
     work.end();
     await until(async () => (await left()) === 2);

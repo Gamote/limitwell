@@ -18,7 +18,7 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { concurrency } from "limitwell";
-import { from, fromEvent, Observable, of, retry, takeUntil, tap, timeout } from "rxjs";
+import { from, fromEvent, Observable, of, retry, takeUntil, timeout } from "rxjs";
 import { afterEach, expect, it, vi } from "vitest";
 import { nestLimiter } from "../src/index.ts";
 import {
@@ -160,7 +160,7 @@ describeEachPlatform("open work on $platform", (platform) => {
     });
     const first = app.begin("/");
     await until(() => work.begun === 1);
-    first.leave();
+    await first.leave();
     await settle();
     expect(await left()).toBe(0);
     work.end();
@@ -189,7 +189,7 @@ describeEachPlatform("open work on $platform", (platform) => {
     const first = app.begin("/");
     await until(async () => (await left()) === 0);
     await settle();
-    first.leave();
+    await first.leave();
     await until(async () => (await left()) === 1);
     expect(stopped).toBe(1);
     expect(codes()).toEqual([]);
@@ -198,16 +198,10 @@ describeEachPlatform("open work on $platform", (platform) => {
   it("keeps its place when an interceptor stops waiting for a promise once the caller has left", async () => {
     const { limiter, left, codes } = limitOpen();
     const work = new Work();
-    let hasLeft = false;
     const stopWaiting: NestInterceptor = {
       intercept: (context, next) => {
         const reply = context.switchToHttp().getResponse();
-        const leaves = fromEvent(reply.raw ?? reply, "close").pipe(
-          tap(() => {
-            hasLeft = true;
-          }),
-        );
-        return next.handle().pipe(takeUntil(leaves));
+        return next.handle().pipe(takeUntil(fromEvent(reply.raw ?? reply, "close")));
       },
     };
     @Controller()
@@ -226,8 +220,7 @@ describeEachPlatform("open work on $platform", (platform) => {
     stopTime();
     const first = app.begin("/");
     await until(() => work.begun === 1);
-    first.leave();
-    await until(() => hasLeft);
+    await first.leave();
     await settle();
     expect(await left()).toBe(0);
     vi.advanceTimersByTime(30_000);
@@ -263,7 +256,7 @@ describeEachPlatform("open work on $platform", (platform) => {
     await until(async () => (await left()) === 1);
 
     const second = await begin(2);
-    second.leave();
+    await second.leave();
     await settle();
     expect(await left()).toBe(whileItRuns);
     work.end();
@@ -305,7 +298,7 @@ describeEachPlatform("open work on $platform", (platform) => {
     await second.response;
     await until(() => work.begun === 2);
     expect(await left()).toBe(0);
-    second.leave();
+    await second.leave();
     await until(async () => (await left()) === 1);
     expect(stopped).toBe(2);
     expect(codes()).toEqual([]);
@@ -332,7 +325,7 @@ describeEachPlatform("open work on $platform", (platform) => {
     const first = app.begin("/");
     await until(async () => (await left()) === 0);
     await settle();
-    first.leave();
+    await first.leave();
     await until(async () => (await left()) === 1);
     expect(stopped).toHaveLength(1);
     expect(codes()).toEqual([]);
@@ -371,7 +364,7 @@ describeEachPlatform("open work on $platform", (platform) => {
       const request = app.begin(`/${way}`);
       await until(async () => (await left()) === 0);
       await settle();
-      request.leave();
+      await request.leave();
       await until(async () => (await left()) === 1);
       await settle();
     }
@@ -452,7 +445,7 @@ describeEachPlatform("open work on $platform", (platform) => {
     });
     const first = app.begin("/");
     await until(() => guard.begun === 1);
-    first.leave();
+    await first.leave();
     await settle();
     guard.end();
     await until(async () => (await left()) === 1);
@@ -461,7 +454,7 @@ describeEachPlatform("open work on $platform", (platform) => {
 
     const second = app.begin("/webhook", { method: "POST" });
     await until(() => guard.begun === 2);
-    second.leave();
+    await second.leave();
     await settle();
     guard.end();
     await until(() => ran === 10);

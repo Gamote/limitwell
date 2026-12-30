@@ -129,9 +129,16 @@ interface StartOptions {
 export class Listening {
   readonly app: INestApplication;
   readonly #agent = new Agent({ keepAlive: true });
+  /** The ports of those who are connected. */
+  readonly #callers = new Set<number | undefined>();
 
   private constructor(app: INestApplication) {
     this.app = app;
+    this.server.on("connection", (socket) => {
+      const { remotePort } = socket;
+      this.#callers.add(remotePort);
+      socket.once("close", () => this.#callers.delete(remotePort));
+    });
     open.add(this);
   }
 
@@ -185,7 +192,16 @@ export class Listening {
     // Whoever leaves gets none.
     answer.catch(() => undefined);
     sent.end(typeof body === "string" || body === undefined ? body : JSON.stringify(body));
-    return { sent, response, answer, leave: () => void sent.destroy() };
+    /** Hangs up, and is through when the server has seen it. */
+    const leave = async () => {
+      const { socket } = sent;
+      const port = socket?.localPort;
+      sent.destroy();
+      // After its answer, a request lets go of its connection.
+      socket?.destroy();
+      await until(() => !this.#callers.has(port));
+    };
+    return { sent, response, answer, leave };
   }
 
   ask(path: string, asking?: Asking): Promise<Answer> {

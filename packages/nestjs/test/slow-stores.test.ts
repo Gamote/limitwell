@@ -45,7 +45,7 @@ describeEachPlatform("limits in a database on $platform", (platform) => {
 
     const second = app.begin("/");
     await until(() => work.begun === 2);
-    second.leave();
+    await second.leave();
     await settle();
     expect(await left()).toBe(0);
     work.end();
@@ -86,7 +86,7 @@ describeEachPlatform("limits in a database on $platform", (platform) => {
     });
     const first = app.begin("/");
     await asked.promise;
-    first.leave();
+    await first.leave();
     await settle();
     answer.resolve();
     await until(async () => (await limits.inspect({ exports: me })).exports?.left === 1);
