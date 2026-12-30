@@ -18,7 +18,7 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { concurrency } from "limitwell";
-import { from, fromEvent, Observable, of, retry, takeUntil, timeout } from "rxjs";
+import { from, fromEvent, Observable, of, retry, takeUntil, tap, timeout } from "rxjs";
 import { afterEach, expect, it, vi } from "vitest";
 import { nestLimiter } from "../src/index.ts";
 import {
@@ -198,10 +198,16 @@ describeEachPlatform("open work on $platform", (platform) => {
   it("keeps its place when an interceptor stops waiting for a promise once the caller has left", async () => {
     const { limiter, left, codes } = limitOpen();
     const work = new Work();
+    let hasLeft = false;
     const stopWaiting: NestInterceptor = {
       intercept: (context, next) => {
         const reply = context.switchToHttp().getResponse();
-        return next.handle().pipe(takeUntil(fromEvent(reply.raw ?? reply, "close")));
+        const leaves = fromEvent(reply.raw ?? reply, "close").pipe(
+          tap(() => {
+            hasLeft = true;
+          }),
+        );
+        return next.handle().pipe(takeUntil(leaves));
       },
     };
     @Controller()
@@ -221,6 +227,7 @@ describeEachPlatform("open work on $platform", (platform) => {
     const first = app.begin("/");
     await until(() => work.begun === 1);
     first.leave();
+    await until(() => hasLeft);
     await settle();
     expect(await left()).toBe(0);
     vi.advanceTimersByTime(30_000);
