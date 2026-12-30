@@ -7,12 +7,11 @@ import {
 } from "node:http2";
 import { type AddressInfo, connect as connectOverTcp } from "node:net";
 import type { Readable, Writable } from "node:stream";
-import newest, {
+import fastify, {
   type FastifyInstance,
   type FastifyRequest,
   type FastifyServerOptions,
 } from "fastify";
-import oldest from "fastify-oldest";
 import {
   addressKey,
   defineLimits,
@@ -31,12 +30,14 @@ export type Protocol = (typeof Protocol)[keyof typeof Protocol];
 
 export interface FastifyVersion {
   readonly version: string;
-  readonly fastify: typeof newest;
+  readonly fastify: typeof fastify;
   /**
    * Before 5.12.9, Fastify answers a second time when a handler ends, or its caller leaves, while a hook behind the answer
    * is busy. The second answer then fails where nobody can catch it.
    */
   readonly answersTwice: boolean;
+  /** Fastify's own `handlerTimeout`. */
+  readonly hasTimeLimit: boolean;
   /** The options of the router, where this version reads them. */
   readonly routing: (
     options: NonNullable<FastifyServerOptions["routerOptions"]>,
@@ -47,23 +48,29 @@ export interface Connection extends FastifyVersion {
   readonly protocol: Protocol;
 }
 
-const VERSIONS: readonly FastifyVersion[] = [
-  {
-    version: "the newest Fastify",
-    fastify: newest,
-    answersTwice: false,
-    routing: (routerOptions) => ({ routerOptions }),
-  },
-  {
-    version: "the oldest Fastify",
-    fastify: oldest as unknown as typeof newest,
-    answersTwice: true,
-    routing: (options) => options as FastifyServerOptions,
-  },
-];
+const NEWEST: FastifyVersion = {
+  version: "the newest Fastify",
+  fastify,
+  answersTwice: false,
+  hasTimeLimit: true,
+  routing: (routerOptions) => ({ routerOptions }),
+};
 
-/** Both ends of what the package supports. */
+const OLDEST: FastifyVersion = {
+  version: "the oldest Fastify",
+  fastify,
+  answersTwice: true,
+  hasTimeLimit: false,
+  routing: (options) => options as FastifyServerOptions,
+};
+
+/** The one that is installed. On GitHub, a job of its own installs the oldest that the package supports. */
+const VERSIONS = [fastify().version === "5.0.0" ? OLDEST : NEWEST];
+
 export const describeEachFastify = describe.each(VERSIONS);
+export const describeFastifyWithTimeLimit = describe.each(
+  VERSIONS.filter(({ hasTimeLimit }) => hasTimeLimit),
+);
 
 const alwaysHeld = new WeakSet<object>();
 

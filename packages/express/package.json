@@ -78,7 +78,6 @@
     "@types/node": "catalog:",
     "express": "catalog:",
     "express-4": "catalog:",
-    "express-oldest": "catalog:",
     "limitwell": "workspace:*",
     "typescript": "catalog:",
     "vitest": "catalog:"

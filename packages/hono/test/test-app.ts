@@ -6,7 +6,6 @@ import { createAdaptorServer } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { type Context, Hono as Hono5 } from "hono";
 import { Hono as Hono4 } from "hono-4";
-import { Hono as HonoOldest } from "hono-oldest";
 import {
   addressKey,
   defineLimits,
@@ -16,11 +15,10 @@ import {
 } from "limitwell";
 import { afterEach, describe, vi } from "vitest";
 
-/** Each Hono that the package runs on. The types are those of the newest, and an app writes the same for all. */
+/** Each Hono that the package runs on. The types are those of the newest, and an app writes the same for both. */
 const VERSIONS = [
   { version: "Hono 5", Hono: Hono5 },
   { version: "Hono 4", Hono: Hono4 as unknown as typeof Hono5 },
-  { version: "the oldest Hono", Hono: HonoOldest as unknown as typeof Hono5 },
 ];
 
 export type AnyHono = (typeof VERSIONS)[number];

@@ -1,9 +1,17 @@
-import newest, { type FastifyReply, type FastifyRequest } from "fastify";
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { concurrency, failures, rate } from "limitwell";
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { beforeHandler, fastifyLimiter } from "../src/index.ts";
 import { moveTimeByHand, pass, SECOND, settle, until } from "./moved-time.ts";
-import { byAddress, describeEachFastify, me, Protocol, TestApp, watchLimits } from "./test-app.ts";
+import {
+  byAddress,
+  describeEachFastify,
+  describeFastifyWithTimeLimit,
+  me,
+  Protocol,
+  TestApp,
+  watchLimits,
+} from "./test-app.ts";
 import { Work } from "./work.ts";
 
 moveTimeByHand();
@@ -133,11 +141,10 @@ describeEachFastify("a time limit of the app, with $version", ({ fastify }) => {
   });
 });
 
-/** The oldest version has none. */
-describe("the time limit of Fastify itself", () => {
+describeFastifyWithTimeLimit("the time limit of Fastify itself", ({ fastify }) => {
   it("answers while a hook is busy: open work holds nothing any more, as when its caller leaves then", async () => {
     const { limits } = watchLimits({ open: concurrency(1) });
-    const app = newest({ handlerTimeout: SECOND });
+    const app = fastify({ handlerTimeout: SECOND });
     await app.register(fastifyLimiter(limits), { open: byAddress });
     const hook = new Work();
     app.addHook("preHandler", async () => void (await hook.run()));
@@ -156,7 +163,7 @@ describe("the time limit of Fastify itself", () => {
     const failed = (_request: FastifyRequest, reply: FastifyReply) => reply.statusCode === 401;
     const left = async () => (await limits.inspect({ signIns: me })).signIns?.left;
     const check = new Work();
-    const app = newest({ handlerTimeout: SECOND });
+    const app = fastify({ handlerTimeout: SECOND });
     await app.register(fastifyLimiter(limits, { failed }), { signIns: byAddress });
     app.addHook("preHandler", async (_request, reply) => {
       await check.run();
@@ -189,7 +196,7 @@ describe("the time limit of Fastify itself", () => {
       const { limits } = watchLimits({ signIns: failures(5, { minutes: 15 }) });
       const left = async () => (await limits.inspect({ signIns: me })).signIns?.left;
       const [check, log] = [new Work(), new Work()];
-      const connection = { fastify: newest, protocol: Protocol.HTTP_1 };
+      const connection = { fastify, protocol: Protocol.HTTP_1 };
       const app = new TestApp(connection, { handlerTimeout: SECOND });
       app.app.addHook("onError", async () => {
         await log.run();

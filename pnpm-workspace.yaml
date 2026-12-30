@@ -24,21 +24,14 @@ catalog:
   better-auth: ^1.7.32
   bullmq: ^6.9.3
   express: ^5.3.0
-  # Express 4 is supported until the end of 2027. The oldest that our package runs on has known security holes. Both
-  # are only for its tests, which run with each.
+  # Express 4 is supported until the end of 2027. Only for the tests of our package, which run with both.
   express-4: npm:express@^4.22.3
-  express-oldest: npm:express@4.17.0
   fastify: ^5.12.10
-  # The oldest Fastify that our package runs on, only for its tests, which run with both. It has known
-  # security holes. Nothing that we publish depends on it.
-  fastify-oldest: npm:fastify@5.0.0
   graphql: ^17.1.0
   graphql-query-complexity: ^2.0.0
   hono: ^5.0.6
-  # Most apps are on Hono 4. The oldest that our package runs on has known security holes. Both are only for its tests,
-  # which run with each.
+  # Most apps are on Hono 4. Only for the tests of our package, which run with both.
   hono-4: npm:hono@^4.13.28
-  hono-oldest: npm:hono@4.8.0
   ioredis: ^6.2.0
   iovalkey: ^0.4.0
   next: ^16.5.3

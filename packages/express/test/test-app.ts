@@ -10,7 +10,6 @@ import type { AddressInfo } from "node:net";
 import { text } from "node:stream/consumers";
 import express5, { type Express, type Request, type Response } from "express";
 import express4 from "express-4";
-import expressOldest from "express-oldest";
 import {
   addressKey,
   defineLimits,
@@ -20,11 +19,10 @@ import {
 } from "limitwell";
 import { afterEach, describe, vi } from "vitest";
 
-/** Each Express that the package runs on. The types are those of the newest, and an app writes the same for all. */
+/** Each Express that the package runs on. The types are those of the newest, and an app writes the same for both. */
 const VERSIONS = [
   { version: "Express 5", express: express5 },
   { version: "Express 4", express: express4 as unknown as typeof express5 },
-  { version: "the oldest Express", express: expressOldest as unknown as typeof express5 },
 ];
 
 export type AnyExpress = (typeof VERSIONS)[number];

@@ -1,7 +1,7 @@
 import { PassThrough, pipeline, Readable } from "node:stream";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import newest, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
+import fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import {
   concurrency,
   Every,
@@ -265,7 +265,7 @@ describe("methods of ours on a reply", () => {
       tries: failures(5, minute),
     });
     const limiter = fastifyLimiter(limits, { failed: () => false });
-    const app = newest();
+    const app = fastify();
     await app.register(limiter, asks as never);
     const listMethods = async (_request: FastifyRequest, reply: FastifyReply) =>
       [reply, reply.raw].flatMap((one) =>
@@ -282,7 +282,7 @@ describe("methods of ours on a reply", () => {
 
   it("give back what those of Node do", async () => {
     const { limits } = watchLimits({ tries: failures(5, minute) });
-    const app = newest();
+    const app = fastify();
     await app.register(fastifyLimiter(limits, { failed: () => false }), { tries: byAddress });
     app.get("/", (_request, reply) => {
       reply.hijack();
@@ -294,7 +294,7 @@ describe("methods of ours on a reply", () => {
 
   it("stand there once, however many requests come", async () => {
     const { limits } = watchLimits({ perCaller: rate(5, minute) });
-    const app = newest();
+    const app = fastify();
     await app.register(fastifyLimiter(limits), { perCaller: byAddress });
     const seen = new Set<unknown>();
     app.get("/", async (_request, { send, then }) => void seen.add(send).add(then));
@@ -307,10 +307,10 @@ describe("methods of ours on a reply", () => {
     const seen: unknown[] = [];
     const see = async (_request: FastifyRequest, { send, then }: FastifyReply) =>
       void seen.push(send, then);
-    const other = newest();
+    const other = fastify();
     other.get("/", see);
     await other.inject("/");
-    const limited = newest();
+    const limited = fastify();
     await limited.register(fastifyLimiter(limits), { perCaller: byAddress });
     limited.get("/", see);
     await limited.inject("/");

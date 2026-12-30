@@ -69,7 +69,6 @@
     "@limitwell/http": "workspace:*",
     "@types/node": "catalog:",
     "fastify": "catalog:",
-    "fastify-oldest": "catalog:",
     "limitwell": "workspace:*",
     "typescript": "catalog:",
     "vitest": "catalog:"

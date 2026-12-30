@@ -65,6 +65,23 @@ jobs:
       - run: pnpm vitest run packages/nestjs
         env:
           NESTJS: 11
+  # `check` runs these tests on newer versions. The oldest ones that our packages support have known security holes, so
+  # they are installed only here.
+  oldest-versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @limitwell/fastify add --save-dev fastify@5.0.0
+      - run: pnpm --filter @limitwell/express add --save-dev express-4@npm:express@4.17.0
+      - run: pnpm --filter @limitwell/hono add --save-dev hono-4@npm:hono@4.8.0
+      - run: pnpm vitest run packages/fastify packages/express packages/hono
   # `check` runs this test on Node.
   bun-and-deno:
     runs-on: ubuntu-latest
@@ -97,9 +114,10 @@ jobs:
   checks-passed:
     # Without `always()` a failed check skips this job, and a skipped job doesn't block a merge.
     if: always()
-    needs: [check, nestjs-11, bun-and-deno]
+    needs: [check, nestjs-11, oldest-versions, bun-and-deno]
     runs-on: ubuntu-latest
     steps:
       - run: test "${{ needs.check.result }}" = success
       - run: test "${{ needs.nestjs-11.result }}" = success
+      - run: test "${{ needs.oldest-versions.result }}" = success
       - run: test "${{ needs.bun-and-deno.result }}" = success
