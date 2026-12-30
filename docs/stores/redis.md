@@ -30,8 +30,6 @@ Keep `socketTimeout` too. A server can vanish and leave its connections open, as
 
 Your app starts even if it can't reach Redis, and each server counts alone meanwhile. So look for [`STORE_DOWN`](../reference/notices.md#store-down) in your log after the first release.
 
-Update `limitwell` and `@limitwell/store-redis` together.
-
 ## With node-redis
 
 ```sh
@@ -105,7 +103,7 @@ What a takeover does to your counts is [among the guarantees](../reference/guara
 | Client   | ioredis from 5.4.2, iovalkey from 0.2.2, node-redis from 5.10, or [any other](../reference/redis.md#another-client) | A pool of clients     |
 | Sentinel | [With ioredis](#with-sentinel), or with node-redis [through a function](../reference/redis.md#another-client)       | node-redis without it |
 
-You can share a client of ioredis or iovalkey with the rest of your app. Questions that belong to the same moment travel to Redis together, and what your app sends at that moment goes with them, in the same order.
+You can share a client of ioredis or iovalkey with the rest of your app. The commands that your app sends keep their order.
 
 Use another client to wait for jobs. A command such as `BLPOP` holds up everything that comes after it, and Limitwell counts alone meanwhile. If a wait can last as long as your `socketTimeout`, create a new client without that setting. `duplicate()` would copy it.
 

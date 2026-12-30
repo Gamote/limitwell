@@ -49,7 +49,7 @@ A refused caller gets a [status that fits the reason](calls.md#reasons), a sente
 }
 ```
 
-`limit` is the name that you gave it, so your callers can read it. The time in `Retry-After` is up to a fifth longer than the one in the sentence, or a second for a short wait, so that programs don't all come back at once.
+`limit` is the name that you gave it, so your callers can read it. The time in `Retry-After` is [a little longer](calls.md#limitstake) than the one in the sentence, so that programs don't all come back at once.
 
 This is an answer, and no error, so it doesn't go to your `app.onError()`.
 

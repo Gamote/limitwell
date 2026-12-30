@@ -61,7 +61,7 @@ If you are new to Limitwell, read these three in order:
 - [Settings](reference/settings.md): everything that you write once, where your app starts
 - [Calls](reference/calls.md): everything that you call for a request
 - [Notices](reference/notices.md): what Limitwell writes to your log, and what to do about it
-- [Metrics](reference/metrics.md), the [Fastify package](reference/fastify.md), the [Express package](reference/express.md), the [Hono package](reference/hono.md), the [NestJS package](reference/nestjs.md), the [Next.js package](reference/nextjs.md) and the [Redis store](reference/redis.md)
+- [Metrics](reference/metrics.md), the [Fastify package](reference/fastify.md), the [Express package](reference/express.md), the [Hono package](reference/hono.md), the [NestJS package](reference/nestjs.md), the [Next.js package](reference/nextjs.md), the [Redis store](reference/redis.md) and the [Postgres store](reference/postgres.md)
 
 If you know the name of a function, look it up in [the list of all functions](reference/README.md).
 
@@ -78,3 +78,5 @@ If you know the name of a function, look it up in [the list of all functions](re
 | [`@limitwell/store-redis`](https://www.npmjs.com/package/@limitwell/store-redis)               | Counts in Redis or Valkey, shared by all your servers |
 | [`@limitwell/store-postgres`](https://www.npmjs.com/package/@limitwell/store-postgres)         | Counts in Postgres, shared by all your servers        |
 | [`@limitwell/metrics-prometheus`](https://www.npmjs.com/package/@limitwell/metrics-prometheus) | Metrics for Prometheus                                |
+
+Update them together, since each names the version of `limitwell` that it works with.

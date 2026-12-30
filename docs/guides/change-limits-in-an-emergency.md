@@ -129,6 +129,8 @@ export const limits = defineLimits(
 );
 ```
 
+The pool is [the store's own](../stores/postgres.md), and one short query every five seconds doesn't get in its way.
+
 This changes the number:
 
 ```sql

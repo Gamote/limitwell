@@ -40,7 +40,7 @@ Returns a store for [`defineLimits()`](settings.md#definelimits). It never close
 
 An `app` has up to 64 letters, digits, `.`, `_` and `-`.
 
-While Postgres answers, at most ten connections of your pool are in use at the same time. A request that has waited for the `deadline` is decided [without Postgres](../stores/README.md#when-the-store-is-away), and Postgres ends its work there soon after.
+While Postgres answers, at most ten connections of your pool are in use for requests at the same time, and now and then one more, which deletes what is over. A request that has waited for the `deadline` is decided [without Postgres](../stores/README.md#when-the-store-is-away), and Postgres ends its work there soon after.
 
 ## Rights in Postgres
 
@@ -61,38 +61,12 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON limitwell.counts TO your_user;
 
 ## What is stored in Postgres
 
-Each caller has a row for each limit, and it [goes away by itself](guarantees.md#what-is-kept-about-a-caller). Callers are stored as a hash, so you see no IDs or addresses. That isn't a secret, though: whoever can read the table can try out every address and compare.
+Each caller has a row for each limit, and it [goes away by itself](guarantees.md#what-is-kept-about-a-caller). What is over is deleted along with later requests, so an app that gets none keeps its last rows.
 
-| Column  | What it holds                                                       |
-| ------- | ------------------------------------------------------------------- |
-| `key`   | The name of your app, that of the limit, and the hash of the caller |
-| `value` | The [count](#how-a-count-is-written), as JSON                       |
-| `until` | From when the row counts no more, in milliseconds since 1970        |
+Callers are stored as a hash, so you see no IDs or addresses. That isn't a secret, though: whoever can read the table can try out every address and compare. Beside the hash of a quota with [`begins`](../limits/quota.md#begin-on-a-day-of-each-customer) stands the day on which it begins, such as `31`.
 
-To let one caller begin anew, use [`limits.reset()`](calls.md#limitsreset) and not SQL: nobody can tell from a key whose it is.
+Don't read or change the rows with SQL. [`limits.inspect()`](calls.md#limitsinspect) shows what a caller has left, and [`limits.reset()`](calls.md#limitsreset) lets them begin anew.
 
-Rows that are over are deleted after later requests, up to 1,000 at a time and about every ten seconds. You can delete them earlier yourself, but never one whose `until` is still to come: its caller would begin anew.
+What the rows hold can change with a new version of Limitwell. Every count then begins anew, and for as long as both versions run, each counts for itself.
 
-The store sets three things for its own transactions, and nothing else in your database changes: `synchronous_commit = off`, so that no request waits for the disk, `statement_timeout`, as long as the `deadline`, and `idle_in_transaction_session_timeout`, a second longer. For each key that it counts, it holds an [advisory lock](https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS) until the transaction ends.
-
-### How a count is written
-
-Postgres writes the whole row again with every request that counts, so a count is kept short. At a limit of 100 a minute, this is a caller after one request:
-
-```json
-{ "t": 1798619419006, "c": [60000, 1], "k": [["9cc73b63759c", 1, 0, 0, [1], 60000, [1]]] }
-```
-
-`t` is when the count last changed, in milliseconds since 1970. The other times say how many milliseconds later something is, so this request counts for 60,000 more.
-
-| Letter | What it holds                                                                                               |
-| ------ | ----------------------------------------------------------------------------------------------------------- |
-| `c`    | When requests stop counting, each after the one before, and their units                                     |
-| `l`    | Units that come back at a steady pace, as with a [`burst`](settings.md#burst), and the microseconds for one |
-| `s`    | The end of a [pause](calls.md#limitspause)                                                                  |
-| `p`    | Open work, each with its name, its units and its end                                                        |
-| `q`    | The period of a quota: its end, its length, the first request in it, and what is used                       |
-| `b`    | A block: its end, how many there were in a row, and when that is forgotten                                  |
-| `k`    | The last requests, so that none counts twice when it arrives again                                          |
-
-This can change with a new version of Limitwell. The key does too then, so for as long as both versions run, each counts for itself.
+What the store sets, it sets for its own transactions alone, so nothing else in your database changes. They don't wait for the disk, and a timeout ends them soon after the `deadline`. For each key that it counts, a transaction holds an [advisory lock](https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS) until it ends.

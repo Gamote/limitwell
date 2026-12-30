@@ -19,7 +19,7 @@ Three more are for stores that need them. `defineStore()` takes them as well:
 | `findNotices` | Says what an app should know, such as that all counts were lost                     |
 | `onNotice`    | Gets a function that you call with what the store finds out by itself               |
 
-The type is `Store`, and the comments on it hold every rule. The rules by which `memory()` counts are in [`counting`](https://github.com/Gamote/limitwell/tree/main/packages/limitwell/src/counting).
+The type is `Store`, and the comments on it hold every rule. They can change with a new version of Limitwell, so run the [tests](another-store.md#test-it) again after each update. The rules by which `memory()` counts are in [`counting`](https://github.com/Gamote/limitwell/tree/main/packages/limitwell/src/counting).
 
 If your store stands around another one, such as `redis()`, hand on all three of it. Without `keptIn`, two sets of limits with one name would count together, and Limitwell couldn't notice it.
 

@@ -44,7 +44,7 @@ Run it with `node app.ts`, which needs Node 22.18 or later, and it prints:
 6 wait 64 seconds
 ```
 
-The wait is up to a fifth longer than it has to be, and a little different each time. So callers don't all come back at once.
+The wait is a little longer than it has to be, and a little different each time. So callers don't all come back at once.
 
 `take` counts the request and tells you whether it can go ahead. `"ada"` is the caller, such as the ID of a user or an IP address. Each caller has their own count, so Ada never uses up what Bob has.
 

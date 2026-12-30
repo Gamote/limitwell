@@ -186,7 +186,7 @@ node --test sqlite.test.ts
 
 Some tests play several servers that share your store. So open as many as they ask for, each with a connection of its own. `openStores` and `close` can be `async`.
 
-`moveClock` moves the time of your store on, or back if `ms` is below 0. That is what `readTime` is for in the store above. Without `moveClock`, about a fifth of the tests are skipped, and the others take up to a minute, because they wait until limits are over.
+`moveClock` moves the time of your store on, or back if `ms` is below 0. That is what `readTime` is for in the store above. Without `moveClock`, some of the tests are skipped, and the others take up to a minute, because they wait until limits are over.
 
 ### With several processes
 

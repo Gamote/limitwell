@@ -45,8 +45,6 @@ For Redis Cluster, pass [the cluster client](../stores/redis-cluster.md) of the 
 
 An `app` has up to 64 letters, digits, `.`, `_` and `-`.
 
-A request costs Redis the least with up to eight limits of the kinds `rate` and `concurrency`, at a cost of 1 and without a `block` or `LOG_ONLY`. From the ninth on, Redis has more work with it, and the answers stay the same.
-
 With a `keyPrefix` of ioredis or iovalkey, that prefix stands before the name of your app. The one of node-redis changes nothing here.
 
 ## Another client
@@ -120,10 +118,14 @@ ACL SETUSER limits on >a-long-password resetkeys ~{shop}:* -@all +eval +evalsha 
 
 Then [save the user](https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/#use-an-external-acl-file), or it's gone when Redis restarts.
 
+A new version of Limitwell can need another command. Your log then says [`STORE_DOWN`](notices.md#store-down) with the error of Redis, so look there after an update.
+
 For a cluster, add `+cluster|slots +cluster|info +asking`. Its client finds the servers with the first two and needs the third while slots move. Without that one, ioredis can end your app at that moment.
 
 ## What is stored in Redis
 
 Each caller has a few keys for each limit, and they [go away by themselves](guarantees.md#what-is-kept-about-a-caller). Callers are stored as a hash, so you see no IDs or addresses. That isn't a secret, though: whoever can read your Redis can try out every address and compare. Beside the hash of a quota with [`begins`](../limits/quota.md#begin-on-a-day-of-each-customer) stands the day on which it begins, such as `31`.
 
-While requests of a caller wait at a `concurrency` limit, the key there also says which server is next. Redis writes this anew several times a second for each such caller, and your replicas get these writes too.
+While requests of a caller wait at a `concurrency` limit, Redis writes several times a second for each such caller, and your replicas get these writes too.
+
+What the keys hold can change with a new version of Limitwell. Every count then begins anew, and for as long as both versions run, each counts for itself.

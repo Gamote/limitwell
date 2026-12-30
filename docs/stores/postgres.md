@@ -25,7 +25,7 @@ export const limits = defineLimits(
 
 With TypeScript, add `@types/pg` too. Then [check each request](../getting-started.md#check-a-request) as with every other store.
 
-The first request makes the table `limitwell.counts`, in a schema of its own. All your apps can share it, since every key begins with the name of its `app`. Give your test system another name.
+The first request makes the table that the store needs, in a schema of its own called `limitwell`. All your apps can share it, since every key begins with the name of its `app`. Give your test system another name.
 
 If your database user may not make tables, the log says so, and ends with the SQL. Run it once as a user who may, and `STORE_BACK` in the log says that it worked. You can also [put it into your migrations](../reference/postgres.md#rights-in-postgres).
 
@@ -87,6 +87,7 @@ Prisma leaves the table alone.
 | ------ | ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | Server | Postgres 15 or later                                             | A standby server, where nobody can write                                |
 | Client | A pool of `pg` from 8.11, or the `sql` of postgres.js from 4.1.1 | A single `Client` of `pg`, which has only one connection. postgres.js 3 |
+| Pooler | PgBouncer in transaction or session mode                         | PgBouncer in statement mode, which allows no transactions               |
 
 When a standby server takes over, your servers count there as soon as they reach it.
 
@@ -97,7 +98,7 @@ It is for most apps. What to know before you choose it over [Redis](redis.md):
 - **Time.** A request waits for two answers of Postgres, one after the other. Redis needs one. So keep your servers near their Postgres
 - **One limit that everybody shares**, such as one with `everyone`. Your servers take turns at its count, so each request waits for all the other servers. That's fine for a few of them. With dozens, count in Redis
 - **Writes.** Each request that passes writes a row, and one that is refused writes nothing. The rows also go into the log that your backups and standby servers get, which at 100 requests a second grows by several GB a day. [`wal_compression`](https://www.postgresql.org/docs/current/runtime-config-wal.html#GUC-WAL-COMPRESSION) can halve that
-- **Space.** Plan 200 MB for 100,000 callers at one limit. What is over goes away by itself, a little with the requests that come later
+- **Space.** Plan 50 MB for 100,000 callers at one limit, and 200 MB if most of them use it up. What is over goes away by itself, a little with the requests that come later
 - **Whose turn it is.** When requests [wait for a place](../limits/waiting.md), each server keeps the order of its own. Between servers, whoever asks at the right moment gets the place, so on a busy limit somebody can wait until they are refused
 
 After a crash of Postgres, the counts of its last moments can be gone, which is about half a second. Limitwell doesn't let your requests wait for the disk. For the rest of your database, nothing changes.

@@ -120,7 +120,7 @@ You named a caller by their IPv6 address as it came. One home has countless of t
 
 Write [`addressKey(address)`](settings.md#addresskey), which counts the whole network as one caller. If you want each address to count alone, write `addressKey(address, { ipv6Prefix: 128 })`.
 
-This notice comes after some visitors, and not with the first. Limitwell looks only at addresses that end in "d", which is one of sixteen, so that your other requests don't pay for it. If you have only a few visitors with IPv6, it may never come.
+This notice comes after some visitors, and not with the first, since Limitwell looks only at some of the addresses. If you have only a few visitors with IPv6, it may never come.
 
 ### `CALLER_KNOWN_LATER` <a name="caller-known-later"></a>
 
@@ -173,7 +173,7 @@ On Fastify, register the limiter above that hook. In NestJS, let that guard stan
 
 ### `FAILURE_NOT_SEEN` <a name="failure-not-seen"></a>
 
-20 attempts didn't succeed, and your `failed` called none of them a failure. If wrong passwords were among them, anyone can guess there forever.
+Many attempts didn't succeed, and your `failed` called none of them a failure. If wrong passwords were among them, anyone can guess there forever.
 
 With [`limits.run()`](calls.md#limitsrun), `failed` gets what your function returned. Let it answer true for what that is after a wrong password, such as `{ ok: false }`:
 
@@ -268,6 +268,6 @@ Your function gets a `Notice`:
 | `error`   | `unknown`    | What was thrown, if something was               |
 | `count`   | `number`     | How often it happened since it was last written |
 
-`message` leaves the `count` out, so that the same notice has the same text each time.
+In a program, look at the `code`, and expect some that you don't know, because the list can grow. The `message` is for people, and its wording can change with a new version of Limitwell. Until then the same notice has the same text each time, since the `count` isn't in it.
 
 For an alarm, use [metrics](../guides/watch-your-limits.md#three-alerts).

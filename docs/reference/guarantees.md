@@ -32,7 +32,7 @@ When requests wait at a `concurrency` limit, the one that came first gets the ne
 
 The same holds for a request that needs several places at once: everyone behind it waits, [even if there is room for them](settings.md#overlimit). A request that waits at several limits is in line at one of them at a time.
 
-At a `rate`, and with [a store of your own](../stores/another-store.md), each server only knows its own line. A busy server can then take all the room, and a request on another one waits longer, or is refused.
+At a `rate`, and with Postgres or [a store of your own](../stores/another-store.md), each server only knows its own line. A busy server can then take all the room, and a request on another one waits longer, or is refused.
 
 ## While the store is away
 

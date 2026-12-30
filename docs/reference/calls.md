@@ -343,4 +343,4 @@ TypeScript finds nearly all mistakes of the last two kinds before your app runs.
 
 ## For packages that connect a framework
 
-With `import { adapterOf } from "limitwell/adapter"`, a package can use your limits for a framework: `adapterOf(limits)` gives it what it needs. You don't need it in an app. If you write such a package, start from the comments on the type `Adapter`.
+With `import { adapterOf } from "limitwell/adapter"`, a package can use your limits for a framework: `adapterOf(limits)` gives it what it needs. You don't need it in an app. If you write such a package, start from the comments on the type `Adapter`. It can change with a new version of Limitwell, so run your tests again after each update.

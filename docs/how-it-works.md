@@ -34,6 +34,6 @@ So every attempt takes a place at first. A right password gives it back, and a w
 
 ## A lost message counts once
 
-A connection can break before the store has answered. Limitwell then sends the request again under the same ID, so the store can tell whether it has counted it already.
+A connection can break before the store has answered, and the client of your store may then send the request again. It comes under the same ID, so the store can tell whether it has counted it already.
 
 [Guarantees](reference/guarantees.md) says all of this in its exact form, and also what Limitwell can't do.

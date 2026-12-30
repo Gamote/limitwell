@@ -25,7 +25,7 @@ export async function check(userId: string) {
 
 The time is missing when nobody knows it, such as when [slow work](../limits/concurrency.md) is still running.
 
-`retryAfterSeconds` is up to a fifth longer than it has to be, or a second or two for a short wait, and a little different each time. So programs that were refused together don't come back together. For people and for your own code, use the exact `retryAfterMs`.
+`retryAfterSeconds` is [a little longer](../reference/calls.md#limitstake) than it has to be, and a little different each time. So programs that were refused together don't come back together. For people and for your own code, use the exact `retryAfterMs`.
 
 ## When it isn't a 429
 
