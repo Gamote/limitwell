@@ -6,10 +6,18 @@
     - shaggy-wasps-smash
     - slow-tools-run
     - thick-horses-start
+"@limitwell/fastify@0.2.1":
+  dir: packages/fastify
+  intents:
+    - quiet-homes-count
 "@limitwell/metrics-prometheus@0.1.1":
   dir: packages/metrics-prometheus
   intents:
     - clean-owls-count
+"@limitwell/nestjs@0.1.1":
+  dir: packages/nestjs
+  intents:
+    - quiet-homes-count
 "@limitwell/store-redis@0.1.1":
   dir: packages/store-redis
   intents:
@@ -21,3 +29,8 @@ limitwell@0.1.1:
     - calm-seals-ask
     - clean-owls-count
     - early-bats-remember
+limitwell@0.1.2:
+  dir: packages/limitwell
+  intents:
+    - calm-clocks-tell
+    - patient-queues-share

@@ -1,6 +1,6 @@
 {
   "name": "@limitwell/store-postgres",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Keeps the counts of Limitwell in Postgres, for all your servers together.",
   "keywords": [
     "postgres",
