@@ -107,8 +107,8 @@ Nobody else deletes what is over. Run this every minute or so, from one of your 
 ```sql
 DELETE FROM counts WHERE key IN (
   SELECT key FROM counts
-  WHERE until < extract(epoch FROM clock_timestamp()) * 1000
-  LIMIT 1000 FOR UPDATE SKIP LOCKED
+  WHERE until < (extract(epoch FROM now()) * 1000)::bigint
+  ORDER BY until LIMIT 1000 FOR UPDATE SKIP LOCKED
 );
 ```
 
