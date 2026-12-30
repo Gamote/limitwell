@@ -58,7 +58,7 @@ class Row implements Counts {
 }
 
 /** Goes up when a text says something else, so that old and new processes never read each other's counts. */
-const FORMAT = 1;
+const FORMAT = 2;
 
 /** Under which key a store keeps something. */
 export function textKey(name: string): string {

@@ -145,7 +145,7 @@ Every app needs a table of its own. Two apps with limits of the same name would 
 
 `key` holds letters, digits and a few signs, mostly fewer than 100. Your callers are in it as a hash, which isn't a secret: whoever can read the table can try out every address and compare. Small and large letters have to be different.
 
-`value` is a few hundred characters for most callers, and up to about 2,000 for a busy one. At a limit on open work it grows with the work that one caller has open, by about 37 characters each. Use a type without a small limit, since a text that is cut off can't be read again.
+`value` is 100 to 300 characters for most callers, and up to about 2,000 for a busy one. At a limit on open work it grows with the work that one caller has open, by about 30 characters each. Use a type without a small limit, since a text that is cut off can't be read again.
 
 Delete a row once its `until` is over, and never before. You can take your time, since what is still there counts no more. But nobody else deletes it, so without a clean-up the table only grows. If your database can do it by itself, let it keep each row for `until` minus the time that you gave `decide`, which is always more than 0, and delete those with an empty `value`.
 

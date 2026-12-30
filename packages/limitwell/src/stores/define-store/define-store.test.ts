@@ -55,7 +55,7 @@ describe("a mistake in `change` is a failure of the store that says what to do",
           keys.map(() => ({ value: "" })),
           now,
         ),
-      "The `change` of Books gave `decide` an object for the key 1:exact-rate. It takes the text as it was saved, so keep it in a column for text",
+      "The `change` of Books gave `decide` an object for the key 2:exact-rate. It takes the text as it was saved, so keep it in a column for text",
     ],
     "no time": [
       (keys, decide) =>
@@ -101,7 +101,7 @@ describe("a mistake in `change` is a failure of the store that says what to do",
       (thrown) => thrown,
     );
     expect(error.message).toBe(
-      "The text under the key 1:exact-rate can't be read. Either something else has written there, or the text was cut off, such as by a column that is too short",
+      "The text under the key 2:exact-rate can't be read. Either something else has written there, or the text was cut off, such as by a column that is too short",
     );
     expect(error.cause).toBeUndefined();
   });
@@ -112,9 +112,9 @@ it("a remembered answer that can't be read: its key is named, and not the text",
   const store = defineWith(table.connect());
   const reset = { process: "one", number: 5, limits: [limit] };
   await store.reset(reset, call);
-  table.rows.set("1:call:one.5", { value: "secret", until: Number.POSITIVE_INFINITY });
+  table.rows.set("2:call:one.5", { value: "secret", until: Number.POSITIVE_INFINITY });
   await expect(store.reset(reset, call)).rejects.toThrow(
-    /^The text under the key 1:call:one\.5 can't be read\. Either something else has written there/,
+    /^The text under the key 2:call:one\.5 can't be read\. Either something else has written there/,
   );
 });
 
@@ -122,7 +122,7 @@ it("a text that can't be read fails only for those who need it, and not for othe
   const table = new Table();
   const store = defineWith(table.connect());
   const total = { ...exactRate(9, HOUR_MS), key: "total" };
-  table.rows.set("1:exact-rate", { value: "secret", until: Number.POSITIVE_INFINITY });
+  table.rows.set("2:exact-rate", { value: "secret", until: Number.POSITIVE_INFINITY });
   const [, broken, whole] = await Promise.allSettled([
     store.check(createCheck(1, total), call),
     store.check(createCheck(2, total, limit), call),
@@ -140,10 +140,10 @@ it.each([
   const store = defineWith(table.connect());
   const limits = [one, { ...other, key: "other" }];
   const checked = await store.check(createCheck(1, ...limits), call);
-  table.rows.set("1:other", { value: "secret", until: Number.POSITIVE_INFINITY });
+  table.rows.set("2:other", { value: "secret", until: Number.POSITIVE_INFINITY });
   const parts = limits.map((limit, i) => ({ limit, mark: checked.limits[i]?.mark ?? "", cost: 0 }));
   await expect(store.finish({ process: "one", number: 2, check: 1, parts }, call)).rejects.toThrow(
-    "1:other can't be read",
+    "2:other can't be read",
   );
   expect(await store.inspect([one], call)).toMatchObject([{ left: 8 }]);
 });
@@ -201,7 +201,7 @@ it.each([
   const change = vi.fn(new Table().connect());
   await defineStore({ name: "Table", deadline, change }).inspect([limit], call);
   const asked = { signal: call.signal, deadlineMs };
-  expect(change).toHaveBeenCalledWith(["1:exact-rate"], expect.any(Function), asked);
+  expect(change).toHaveBeenCalledWith(["2:exact-rate"], expect.any(Function), asked);
 });
 
 describe("what stays in the database", () => {
@@ -228,7 +228,7 @@ describe("what stays in the database", () => {
       return change(keys, listen, asked);
     });
     await store.reset({ process: "one", number: 5, limits: [limit] }, call);
-    expect(told).toEqual(["1:call:one.5"]);
+    expect(told).toEqual(["2:call:one.5"]);
   });
 
   it("names the end of each count, or two minutes for what can arrive again", async () => {
@@ -239,9 +239,9 @@ describe("what stays in the database", () => {
     const ends = Object.fromEntries(
       [...table.rows].map(([key, { until }]) => [key, until - before]),
     );
-    expect(ends["1:exact-rate"]).toBeGreaterThanOrEqual(HOUR_MS);
-    expect(ends["1:exact-rate"]).toBeLessThan(1.02 * HOUR_MS);
-    expect(ends["1:rate-at-pace"]).toBeGreaterThanOrEqual(120_000);
-    expect(ends["1:rate-at-pace"]).toBeLessThan(121_000);
+    expect(ends["2:exact-rate"]).toBeGreaterThanOrEqual(HOUR_MS);
+    expect(ends["2:exact-rate"]).toBeLessThan(1.02 * HOUR_MS);
+    expect(ends["2:rate-at-pace"]).toBeGreaterThanOrEqual(120_000);
+    expect(ends["2:rate-at-pace"]).toBeLessThan(121_000);
   });
 });

@@ -271,7 +271,7 @@ describe("another server of the app is in the middle of a step with the same cou
     expect(rowCount).toBe(1);
     const go = async () => {
       const { rows } = await holder.query(
-        "SELECT extract(epoch FROM clock_timestamp())::float * 1000 AS at, pg_advisory_unlock_all()",
+        "SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::float AS at, pg_advisory_unlock_all()",
       );
       return rows[0].at;
     };
@@ -290,7 +290,7 @@ describe("another server of the app is in the middle of a step with the same cou
       const wentAt = await go();
       await asked;
       const { rows } = await pool.query(
-        "SELECT (value::json->>'at')::float AS at FROM limitwell.counts WHERE key LIKE $1",
+        "SELECT (value::json->>'t')::float AS at FROM limitwell.counts WHERE key LIKE $1",
         [`${app}:%`],
       );
       expect(rows[0].at).toBeGreaterThanOrEqual(wentAt);

@@ -145,6 +145,7 @@ describe("what a request has got onto Object.prototype, through a library that m
     ["period", 0],
     ["places", 0],
     ["plan", "paid"],
+    ["s", 3_600_000],
     ["signal", 5],
     ["times", "paid"],
   ])(

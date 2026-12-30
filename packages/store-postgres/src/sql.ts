@@ -43,9 +43,9 @@ export function lock(keys: readonly string[]): string {
   return `SELECT pg_advisory_xact_lock(hashtextextended(key, 0)) FROM unnest(ARRAY[${list(keys)}]) AS key`;
 }
 
-/** The time stands in the row without a key. */
+/** The time stands in the row without a key, in whole milliseconds, since a fraction makes every saved count longer. */
 export function read(keys: readonly string[]): string {
-  return `SELECT NULL AS key, (extract(epoch FROM clock_timestamp()) * 1000)::text AS value UNION ALL SELECT key, value FROM ${TABLE} WHERE key IN (${list(keys)})`;
+  return `SELECT NULL AS key, floor(extract(epoch FROM clock_timestamp()) * 1000)::text AS value UNION ALL SELECT key, value FROM ${TABLE} WHERE key IN (${list(keys)})`;
 }
 
 /** While neither index of a row changes, Postgres has half the work and writes half as much. */

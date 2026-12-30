@@ -1,7 +1,5 @@
-import type { Block } from "../../counting/block.js";
 import { addCharge, type Charges, listCharges, NO_CHARGES } from "../../counting/charges.js";
 import { type Count, emptyCount } from "../../counting/count.js";
-import type { Period } from "../../counting/period.js";
 import { onlyOwn } from "../../platform/plain-object.js";
 import type { StoreLimit } from "../store.js";
 
@@ -24,35 +22,55 @@ export interface StoredCount {
 
 const NOTHING_STORED: StoredCount = { count: undefined, placeEnds: new Map(), checks: [] };
 
-/** What stands in the text, as JSON. A field without anything in it is left out. */
+/**
+ * What stands in the text, as JSON. A database writes all of it again with every request, so names are one letter, and what
+ * has nothing in it is left out.
+ */
 interface CountText {
-  readonly at: number;
-  readonly used: number;
-  readonly microsecondsPerUnit: number;
-  /** When the first group of charges ends and its units, and for each other group how much later it ends, and its units. */
-  readonly charges?: readonly number[];
-  readonly pausedUntil?: number;
-  /** Its name, its units and its end. */
-  readonly places?: readonly (readonly [string, number, number])[];
-  readonly period?: Period;
-  readonly block?: Block;
-  /** The process, the number, the time and the mark. */
-  readonly checks?: readonly (readonly [string, number, number, string])[];
+  /** The moment of the count. */
+  readonly t: number;
+  /** What drains. Without it nothing does, and the pace is that of the limit. */
+  readonly l?: readonly [used: number, microsecondsPerUnit: number];
+  /** How much later than `t` the first group of charges ends, and its units. For each other, how much later than the last. */
+  readonly c?: readonly number[];
+  /** Until when it is paused. */
+  readonly s?: ShortNumber;
+  /** The name of each open place, its units and its end. */
+  readonly p?: readonly (readonly [string, number, ShortNumber])[];
+  readonly q?: readonly [endsAt: ShortNumber, lengthMs: number, since: ShortNumber, used: number];
+  readonly b?: readonly [until: ShortNumber, times: number, forgetAt: ShortNumber];
+  /** The process and the number of each remembered check, its time, and the numbers in its mark. */
+  readonly k?: readonly (readonly [string, number, ShortNumber, ...ShortNumber[]])[];
 }
+
+/** By how much it is more than `t`, which is short for a time. In a list of its own, it is the number itself. */
+type ShortNumber = number | readonly [number];
 
 export function writeCount({ count, placeEnds, checks }: StoredCount): string {
   if (count === undefined) return "";
   const { at, used, microsecondsPerUnit, charges, extras } = count;
+  const [pausedUntil, places] = [extras?.pausedUntil, extras?.places];
+  const [period, block] = [extras?.period, extras?.block];
+  const short = (value: number) => shorten(value, at);
   const text: { -readonly [Name in keyof CountText]?: CountText[Name] | undefined } = {
-    at,
-    used,
-    microsecondsPerUnit,
-    charges: charges === undefined || charges === NO_CHARGES ? undefined : writeCharges(charges),
-    pausedUntil: extras?.pausedUntil,
-    places: extras?.places && writePlaces(extras.places, placeEnds),
-    period: extras?.period,
-    block: extras?.block,
-    checks: checks.length === 0 ? undefined : checks.map(writeCheck),
+    t: at,
+    l: used === 0 && pausedUntil === undefined ? undefined : [used, microsecondsPerUnit],
+    c: charges === undefined || charges === NO_CHARGES ? undefined : writeCharges(charges, at),
+    s: pausedUntil === undefined ? undefined : short(pausedUntil),
+    p:
+      places &&
+      Array.from(places, ([name, units]) => [name, units, short(placeEnds.get(name) ?? 0)]),
+    q: period && [short(period.endsAt), period.lengthMs, short(period.since), period.used],
+    b: block && [short(block.until), block.times, short(block.forgetAt)],
+    k:
+      checks.length === 0
+        ? undefined
+        : checks.map((check) => [
+            check.process,
+            check.number,
+            short(check.at),
+            ...marked(check).map(short),
+          ]),
   };
   return JSON.stringify(text);
 }
@@ -61,30 +79,58 @@ export function writeCount({ count, placeEnds, checks }: StoredCount): string {
 export function readCount(text: string, limit: StoreLimit): StoredCount {
   if (text === "") return NOTHING_STORED;
   const stored = onlyOwn<Partial<CountText>>(JSON.parse(text));
-  const { at, used, microsecondsPerUnit, charges, pausedUntil, period, block } = stored;
-  const { places = [], checks = [] } = stored;
-  const units = new Map(places.map(([name, taken]) => [name, readNumber(taken)]));
-  const count = emptyCount(limit, readNumber(at));
-  count.used = readNumber(used);
-  count.microsecondsPerUnit = readNumber(microsecondsPerUnit);
-  if (charges !== undefined) count.charges = readCharges(charges);
-  if ((pausedUntil ?? period ?? block) !== undefined || units.size > 0)
+  const { l, c, s, p = [], q, b, k = [] } = stored;
+  const at = readNumber(stored.t);
+  const long = (value: ShortNumber) => lengthen(value, at);
+  const units = new Map(p.map(([name, taken]) => [name, readNumber(taken)]));
+  const count = emptyCount(limit, at);
+  if (l !== undefined) {
+    count.used = readNumber(l[0]);
+    count.microsecondsPerUnit = readNumber(l[1]);
+  }
+  if (c !== undefined) count.charges = readCharges(c, at);
+  if ((s ?? q ?? b) !== undefined || units.size > 0)
     count.extras = {
-      pausedUntil: pausedUntil === undefined ? undefined : readNumber(pausedUntil),
+      pausedUntil: s === undefined ? undefined : long(s),
       places: units.size === 0 ? undefined : units,
       openUnits: [...units.values()].reduce((sum, taken) => sum + taken, 0),
-      period: period === undefined ? undefined : readPeriod(period),
-      block: block === undefined ? undefined : readBlock(block),
+      period: q && {
+        endsAt: long(q[0]),
+        lengthMs: readNumber(q[1]),
+        since: long(q[2]),
+        used: readNumber(q[3]),
+      },
+      block: b && { until: long(b[0]), times: readNumber(b[1]), forgetAt: long(b[2]) },
     };
   return {
     count,
-    placeEnds: new Map(places.map(([name, , end]) => [name, readNumber(end)])),
-    checks: checks.map(readCheck),
+    placeEnds: new Map(p.map(([name, , end]) => [name, long(end)])),
+    checks: k.map(([process, number, when, ...mark]) => ({
+      process,
+      number: readNumber(number),
+      at: long(when),
+      mark: mark.map(long).join(":"),
+    })),
   };
 }
 
-function writeCharges(charges: Charges): number[] {
-  let last = 0;
+/** The numbers in a mark, which has colons between them. */
+function marked({ mark }: RememberedCheck): number[] {
+  return mark === "" ? [] : mark.split(":").map(Number);
+}
+
+/** Reading it gives exactly the same number again. */
+function shorten(value: number, at: number): ShortNumber {
+  const more = value - at;
+  return Math.abs(more) < value && at + more === value ? more : [value];
+}
+
+function lengthen(value: ShortNumber, at: number): number {
+  return typeof value === "number" ? at + value : readNumber(value[0]);
+}
+
+function writeCharges(charges: Charges, at: number): number[] {
+  let last = Math.floor(at);
   return listCharges(charges)
     .frees(0)
     .flatMap(([end, units]) => {
@@ -94,46 +140,14 @@ function writeCharges(charges: Charges): number[] {
     });
 }
 
-function readCharges(text: readonly number[]): Charges {
+function readCharges(text: readonly number[], at: number): Charges {
   let charges: Charges = NO_CHARGES;
-  let end = 0;
+  let end = Math.floor(at);
   for (let i = 0; i < text.length; i += 2) {
     end += readNumber(text[i]);
     charges = addCharge(charges, readNumber(text[i + 1]), end);
   }
   return charges;
-}
-
-function writePlaces(
-  places: ReadonlyMap<string, number>,
-  ends: ReadonlyMap<string, number>,
-): CountText["places"] {
-  return Array.from(places, ([name, units]) => [name, units, ends.get(name) ?? 0] as const);
-}
-
-function writeCheck({ process, number, at, mark }: RememberedCheck) {
-  return [process, number, at, mark] as const;
-}
-
-function readCheck([process, number, at, mark]: ReturnType<typeof writeCheck>): RememberedCheck {
-  return { process, number: readNumber(number), at: readNumber(at), mark };
-}
-
-function readPeriod({ endsAt, lengthMs, since, used }: Period): Period {
-  return {
-    endsAt: readNumber(endsAt),
-    lengthMs: readNumber(lengthMs),
-    since: readNumber(since),
-    used: readNumber(used),
-  };
-}
-
-function readBlock({ until, times, forgetAt }: Block): Block {
-  return {
-    until: readNumber(until),
-    times: readNumber(times),
-    forgetAt: readNumber(forgetAt),
-  };
 }
 
 function readNumber(value: unknown): number {

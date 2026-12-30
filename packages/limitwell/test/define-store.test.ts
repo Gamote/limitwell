@@ -60,10 +60,11 @@ describe("the tests for stores notice a `change` that", () => {
 describe("defineStore()", () => {
   const HOUR_MS = 3_600_000;
   const START = 1_800_000_000_000;
-  const seconds = (count: number) => START + 1000 * count;
+  /** After the last request, which comes a second after the first. */
+  const later = (seconds: number) => 1000 * (seconds - 1);
   const call: StoreCall = { signal: new AbortController().signal };
   const block = { firstMs: 90_000, mostMs: 600_000 };
-  const lastCheck = (mark: string) => ["one", 2, seconds(1), mark];
+  const lastCheck = (...mark: (number | [number])[]) => ["one", 2, 0, ...mark];
 
   // Has a published version saved it otherwise? Then raise `FORMAT` in `stored-counts.ts`, and only then change a row.
   it.each<{ what: string; limit: StoreLimit; pauseMs?: number; saved: object }>([
@@ -71,19 +72,16 @@ describe("defineStore()", () => {
       what: "a rate that counts exactly",
       limit: exactRate(5, HOUR_MS),
       saved: {
-        used: 0,
-        microsecondsPerUnit: 720_000_000,
-        charges: [seconds(3600), 1, 1000, 1],
-        checks: [lastCheck("1800000001000:1:1800003601000:1")],
+        c: [later(3600), 1, 1000, 1],
+        k: [lastCheck(0, [1], HOUR_MS, [1])],
       },
     },
     {
       what: "a rate at a pace",
       limit: rateAtPace(5, HOUR_MS),
       saved: {
-        used: 1.9986111111111111,
-        microsecondsPerUnit: 720_000_000,
-        checks: [lastCheck("1800001440000:1:0:1")],
+        l: [1.9986111111111111, 720_000_000],
+        k: [lastCheck(later(1440), [1], [0], [1])],
       },
     },
     {
@@ -91,43 +89,36 @@ describe("defineStore()", () => {
       limit: exactRate(5, HOUR_MS),
       pauseMs: 5000,
       saved: {
-        used: 0,
-        microsecondsPerUnit: 720_000_000,
-        charges: [seconds(3600), 1, 1000, 1],
-        pausedUntil: seconds(6),
+        l: [0, 720_000_000],
+        c: [later(3600), 1, 1000, 1],
+        s: later(6),
       },
     },
     {
       what: "a block",
       limit: exactRate(1, HOUR_MS, { block }),
       saved: {
-        used: 0,
-        microsecondsPerUnit: 3_600_000_000,
-        charges: [seconds(3600), 1],
-        block: { until: seconds(3600), times: 1, forgetAt: seconds(4200) },
+        c: [later(3600), 1],
+        b: [later(3600), 1, later(4200)],
       },
     },
     {
       what: "a quota",
       limit: longQuota(5),
       saved: {
-        used: 0,
-        microsecondsPerUnit: 0,
-        period: { endsAt: 4_102_444_800_000, lengthMs: 4_102_444_799_999, since: START, used: 2 },
-        checks: [lastCheck("4102444800000:1800000001000:1")],
+        q: [2_302_444_799_000, 4_102_444_799_999, later(0), 2],
+        k: [lastCheck(2_302_444_799_000, 0, [1])],
       },
     },
     {
       what: "open attempts",
       limit: exactFailures(5, HOUR_MS),
       saved: {
-        used: 0,
-        microsecondsPerUnit: 720_000_000,
-        places: [
-          ["one.1", 1, seconds(600)],
-          ["one.2", 1, seconds(601)],
+        p: [
+          ["one.1", 1, later(600)],
+          ["one.2", 1, later(601)],
         ],
-        checks: [lastCheck("1800000001000:1:1800003601000:1")],
+        k: [lastCheck(0, [1], HOUR_MS, [1])],
       },
     },
   ])("saves what every version with this number understands: $what", async (row) => {
@@ -147,7 +138,7 @@ describe("defineStore()", () => {
     await store.check({ ...check, number: 2 }, call);
     if (pauseMs !== undefined)
       await store.pause({ process: "one", number: 3, limit, ms: pauseMs }, call);
-    expect(JSON.parse(texts.get(`1:${limit.key}`) ?? "")).toEqual({ at: now, ...saved });
+    expect(JSON.parse(texts.get(`2:${limit.key}`) ?? "")).toEqual({ t: now, ...saved });
   });
 
   it("keeps a cost that nobody can ever use up until a moment that a database can keep", async () => {

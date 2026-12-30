@@ -119,6 +119,13 @@ describe("a user with few rights", () => {
   });
 });
 
+it("a count is saved at a whole millisecond, since a fraction would make every row longer", async () => {
+  const { limits } = openLimits(server.address, newApp());
+  await limits.take({ total: everyone });
+  const { rows } = await askOnce(server.address, "SELECT value FROM limitwell.counts");
+  expect(rows).toEqual([{ value: expect.stringMatching(/^\{"t":\d{13},/) }]);
+});
+
 it.each(clientKinds)(
   "leaves the settings of the app's own connections alone: $name",
   async (kind) => {
