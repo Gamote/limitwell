@@ -15,7 +15,7 @@ function openDatabase() {
   const saved = new Map<string, string>();
   const steps: Step[] = [];
   const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
-  const shared = new SharedSteps("Books", (keys, decide: Decide) => {
+  const send = (keys: readonly string[], decide: Decide) => {
     const { promise, resolve, reject } = Promise.withResolvers<void>();
     steps.push({
       keys,
@@ -31,14 +31,23 @@ function openDatabase() {
       },
     });
     return promise;
-  });
+  };
+  const open = (read: (key: string) => string) => {
+    const texts = new Map<string, string>();
+    const append = (key: string, name: string) =>
+      texts.set(key, `${texts.get(key) ?? read(key)}${name}`);
+    const changes = () => Array.from(texts, ([key, value]) => ({ key, value, until: 1 }));
+    return { append, changes };
+  };
+  const shared = new SharedSteps("Books", send, open);
   /** Writes its name behind what stands under each key. */
   const write = (name: string, keys: readonly string[], signal = call.signal) =>
     shared.run({
       keys,
       call: { signal },
-      decide: (texts) =>
-        keys.map((key) => ({ key, value: `${texts.get(key) ?? ""}${name}`, until: 1 })),
+      decide: ({ append }) => {
+        for (const key of keys) append(key, name);
+      },
     });
   return { saved, steps, write };
 }

@@ -64,13 +64,28 @@ export function textKey(name: string): string {
   return `${FORMAT}:${name}`;
 }
 
-/** The counts of one call as a database keeps them: each is read once, changed here, and all are written together. */
+interface NumberedCall {
+  readonly process: string;
+  readonly number: number;
+}
+
+/** Under which the answer of a call is kept that the limiter sends again when it was late. */
+export function answerKey({ process, number }: NumberedCall): string {
+  return textKey(`call:${process}.${number}`);
+}
+
+/**
+ * The counts of one step as a database keeps them: each is read once, changed here by one call after the other, and all
+ * are written together.
+ */
 export class StoredCounts {
   readonly #now: number;
   readonly #read: ReadText;
   readonly #mayArrive: (check: RememberedCheck) => boolean;
   /** By the key of their limit. */
   readonly #rows = new Map<string, Row>();
+  /** By their key. */
+  readonly #answers = new Map<string, ChangedText>();
 
   constructor(now: number, read: ReadText, mayArrive: (check: RememberedCheck) => boolean) {
     this.#now = now;
@@ -88,6 +103,19 @@ export class StoredCounts {
     this.#rows.set(limit.key, row);
     return row;
   };
+
+  /** What this call was answered when it came before, as JSON. */
+  findAnswer(call: NumberedCall): unknown {
+    const key = answerKey(call);
+    const text = this.#answers.get(key)?.value ?? this.#read(key);
+    return text === "" ? undefined : readSaved(key, () => JSON.parse(text));
+  }
+
+  keepAnswer(call: NumberedCall, answer: unknown): void {
+    const key = answerKey(call);
+    const until = Math.ceil(this.#now + REMEMBER_CALLS_MS);
+    this.#answers.set(key, { key, value: JSON.stringify(answer), until });
+  }
 
   /** Lets a place that is open last until then. */
   keepPlaceUntil(limit: StoreLimit, place: string, end: number): void {
@@ -117,11 +145,12 @@ export class StoredCounts {
   }
 
   changes(): ChangedText[] {
-    return [...this.#rows.values()].flatMap((row) => {
+    const counts = [...this.#rows.values()].flatMap((row) => {
       if (!row.isChanged) return [];
       const text = this.#write(row);
       return text.value === "" && !row.wasThere ? [] : [text];
     });
+    return [...counts, ...this.#answers.values()];
   }
 
   #write({ key, stored, limit }: Row): ChangedText {

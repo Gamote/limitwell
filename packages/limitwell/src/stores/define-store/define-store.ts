@@ -10,23 +10,22 @@ import { hasPlaces } from "../../limits/limit.js";
 import { LimitError } from "../../limits/limit-error.js";
 import { checkFunction, readOptions } from "../../limits/own-options.js";
 import { describe } from "../../reports/describe.js";
-import {
-  REMEMBER_CALLS_MS,
-  type Store,
-  type StoreAnswer,
-  type StoreCall,
-  type StoreCheck,
-  type StoreFinish,
-  type StoreLimit,
-  type StoreLimitAnswer,
-  type StorePause,
-  type StoreRenew,
-  type StoreReset,
+import type {
+  Store,
+  StoreAnswer,
+  StoreCall,
+  StoreCheck,
+  StoreFinish,
+  StoreLimit,
+  StoreLimitAnswer,
+  StorePause,
+  StoreRenew,
+  StoreReset,
 } from "../store.js";
 import { ChecksUnderWay } from "./checks-under-way.js";
 import { decideStoredCheck } from "./decide-stored-check.js";
-import { type Decide, SharedSteps, type Texts } from "./shared-steps.js";
-import { type ChangedText, readSaved, StoredCounts, textKey } from "./stored-counts.js";
+import { type Decide, SharedSteps } from "./shared-steps.js";
+import { answerKey, StoredCounts, textKey } from "./stored-counts.js";
 
 /** What `defineStore()` has to know. */
 export interface DefineStoreOptions
@@ -54,11 +53,6 @@ export function defineStore(options: DefineStoreOptions): Store {
   return new DefinedStore(options);
 }
 
-interface Decided<Answer> {
-  readonly answer: Answer;
-  readonly changed: readonly ChangedText[];
-}
-
 /** What is no function stays as it is, so that `defineLimits()` can say so. */
 function bindTo<Part>(options: DefineStoreOptions, part: Part): Part {
   return typeof part === "function" ? part.bind(options) : part;
@@ -72,13 +66,17 @@ class DefinedStore implements Store {
   readonly keptIn?: NonNullable<Store["keptIn"]>;
   readonly findNotices?: NonNullable<Store["findNotices"]>;
   readonly onNotice?: NonNullable<Store["onNotice"]>;
-  readonly #steps: SharedSteps;
+  readonly #steps: SharedSteps<StoredCounts>;
   readonly #underWay = new ChecksUnderWay();
 
   constructor(options: DefineStoreOptions) {
     const { name, deadline, keptIn, findNotices, onNotice } = options;
     this.name = name;
-    this.#steps = new SharedSteps(name, (keys, decide, call) => options.change(keys, decide, call));
+    this.#steps = new SharedSteps(
+      name,
+      (keys, decide, call) => options.change(keys, decide, call),
+      (read, now) => new StoredCounts(now, read, (check) => this.#underWay.mayArrive(check)),
+    );
     this.deadline = deadline;
     if (keptIn !== undefined) this.keptIn = bindTo(options, keptIn);
     if (findNotices !== undefined) this.findNotices = bindTo(options, findNotices);
@@ -144,9 +142,10 @@ class DefinedStore implements Store {
     call: StoreCall,
     decide: DecideCall<Answer>,
   ): Promise<Answer> {
-    return this.#change(limits.map(limitKey), call, (texts, now) => {
-      const counts = this.#open(texts, now);
-      return { answer: decide(counts, now), changed: counts.changes() };
+    return this.#change(limits.map(limitKey), call, (counts, now) => {
+      // One that can't be read throws here, before this call has changed what it shares with others.
+      for (const limit of limits) counts.find(limit);
+      return decide(counts, now);
     });
   }
 
@@ -157,32 +156,21 @@ class DefinedStore implements Store {
     call: StoreCall,
     decide: DecideCall<Answer>,
   ): Promise<Answer> {
-    const key = textKey(`call:${process}.${number}`);
-    return this.#change([key, ...limits.map(limitKey)], call, (texts, now) => {
-      const first = texts.get(key);
-      if (first) return { answer: readSaved(key, () => JSON.parse(first)), changed: [] };
-      const counts = this.#open(texts, now);
+    const asked = { process, number };
+    return this.#change([answerKey(asked), ...limits.map(limitKey)], call, (counts, now) => {
+      const first = counts.findAnswer(asked);
+      if (first !== undefined) return first as Answer;
+      for (const limit of limits) counts.find(limit);
       const answer = decide(counts, now);
-      const until = Math.ceil(now + REMEMBER_CALLS_MS);
-      return {
-        answer,
-        changed: [...counts.changes(), { key, value: JSON.stringify(answer), until }],
-      };
+      counts.keepAnswer(asked, answer);
+      return answer;
     });
-  }
-
-  #open(texts: Texts, now: number): StoredCounts {
-    return new StoredCounts(
-      now,
-      (key) => texts.get(key) ?? "",
-      (check) => this.#underWay.mayArrive(check),
-    );
   }
 
   async #change<Answer>(
     asked: readonly string[],
     call: StoreCall,
-    decide: (texts: Texts, now: number) => Decided<Answer>,
+    decide: DecideCall<Answer>,
   ): Promise<Answer> {
     let answered: () => Answer = () => {
       throw new Error("Not decided yet");
@@ -190,16 +178,14 @@ class DefinedStore implements Store {
     await this.#steps.run({
       keys: [...new Set(asked)],
       call,
-      decide: (texts, now) => {
+      decide: (counts, now) => {
         try {
-          const { answer, changed } = decide(texts, now);
+          const answer = decide(counts, now);
           answered = () => answer;
-          return changed;
         } catch (error) {
           answered = () => {
             throw error;
           };
-          return [];
         }
       },
     });

@@ -1,6 +1,6 @@
 import { describe } from "../../reports/describe.js";
 import type { StoreCall } from "../store.js";
-import type { ChangedText } from "./stored-counts.js";
+import type { ChangedText, ReadText } from "./stored-counts.js";
 
 /**
  * Says what has to be saved. It takes the text under each key, in the order of the keys, with `null` or `undefined` where
@@ -11,17 +11,22 @@ export type Decide = (values: readonly unknown[], now: number) => readonly Chang
 
 type Change = (keys: readonly string[], decide: Decide, call: StoreCall) => unknown;
 
-/** What was read under each key. Empty where there is nothing. */
-export type Texts = ReadonlyMap<string, string>;
+/** What was read in one step. Its changes see those before them, and all are saved together. */
+interface Opened {
+  changes(): readonly ChangedText[];
+}
 
-export interface AskedChange {
+/** `read` answers an empty text where there is none. */
+type Open<Counts> = (read: ReadText, now: number) => Counts;
+
+export interface AskedChange<Counts> {
   readonly keys: readonly string[];
   /** It throws nothing, or the others in its step would fail with it. */
-  readonly decide: (texts: Texts, now: number) => readonly ChangedText[];
+  readonly decide: (counts: Counts, now: number) => void;
   readonly call: StoreCall;
 }
 
-interface WaitingChange extends AskedChange {
+interface WaitingChange<Counts> extends AskedChange<Counts> {
   readonly resolve: () => void;
   readonly reject: (error: unknown) => void;
 }
@@ -39,22 +44,24 @@ const LEAST_TIME = 1e11;
  * waits here until the first is through, and then goes together with others that wait. None joins a step that was sent,
  * since the time in it may be older than the change.
  */
-export class SharedSteps {
+export class SharedSteps<Counts extends Opened> {
   readonly #name: string;
   readonly #change: Change;
+  readonly #open: Open<Counts>;
   /** The keys of all steps that run. */
   readonly #busy = new Set<string>();
   #running = 0;
-  #waiting: WaitingChange[] = [];
+  #waiting: WaitingChange<Counts>[] = [];
   /** Their keys. Whoever needs one of these comes after them. */
   #waitedFor = new Set<string>();
 
-  constructor(name: string, change: Change) {
+  constructor(name: string, change: Change, open: Open<Counts>) {
     this.#name = name;
     this.#change = change;
+    this.#open = open;
   }
 
-  run(asked: AskedChange): Promise<void> {
+  run(asked: AskedChange<Counts>): Promise<void> {
     return new Promise((resolve, reject) => {
       const change = { ...asked, resolve, reject };
       if (this.#running < STEPS_AT_ONCE && this.#isFree(asked.keys)) void this.#runStep([change]);
@@ -66,12 +73,12 @@ export class SharedSteps {
     return !keys.some((key) => this.#busy.has(key) || this.#waitedFor.has(key));
   }
 
-  #wait(change: WaitingChange): void {
+  #wait(change: WaitingChange<Counts>): void {
     this.#waiting.push(change);
     for (const key of change.keys) this.#waitedFor.add(key);
   }
 
-  async #runStep(changes: readonly WaitingChange[]): Promise<void> {
+  async #runStep(changes: readonly WaitingChange<Counts>[]): Promise<void> {
     // In the same order for everybody, so that two steps never wait for each other.
     const keys = [...new Set(changes.flatMap((change) => change.keys))].sort();
     this.#running++;
@@ -86,7 +93,7 @@ export class SharedSteps {
     };
     const { decide, check } = this.#decideAll(keys, changes);
     // The one that came last waits longest. Once it has given up too, a step without an answer holds up nobody.
-    const { call } = changes.at(-1) as WaitingChange;
+    const { call } = changes.at(-1) as WaitingChange<Counts>;
     call.signal.addEventListener("abort", end);
     try {
       await this.#change(keys, decide, call);
@@ -108,11 +115,11 @@ export class SharedSteps {
   }
 
   /** The oldest that wait for no other one, and all that fit into one step with it. */
-  #takeNext(): readonly WaitingChange[] {
+  #takeNext(): readonly WaitingChange<Counts>[] {
     const waiting = this.#waiting;
     this.#waiting = [];
     this.#waitedFor = new Set();
-    const next: WaitingChange[] = [];
+    const next: WaitingChange<Counts>[] = [];
     const keys = new Set<string>();
     for (const change of waiting) {
       const more = change.keys.filter((key) => !keys.has(key));
@@ -127,21 +134,18 @@ export class SharedSteps {
   }
 
   /** The last run of `decide` counts. It throws nothing inside of the step, which would have to be undone for it. */
-  #decideAll(keys: readonly string[], changes: readonly WaitingChange[]) {
+  #decideAll(keys: readonly string[], changes: readonly WaitingChange<Counts>[]) {
     let mistake: unknown = new Error(
       `The \`change\` of ${this.#name} came back without a call of \`decide\``,
     );
     const decide: Decide = (values, now) => {
       try {
         const texts = this.#readGiven(keys, values, now);
-        const changed = new Map<string, ChangedText>();
-        for (const change of changes)
-          for (const row of change.decide(texts, now)) {
-            texts.set(row.key, row.value);
-            changed.set(row.key, row);
-          }
+        const counts = this.#open((key) => texts.get(key) ?? "", now);
+        for (const change of changes) change.decide(counts, now);
+        const changed = counts.changes();
         mistake = undefined;
-        return [...changed.values()];
+        return changed;
       } catch (error) {
         mistake = error;
         return [];

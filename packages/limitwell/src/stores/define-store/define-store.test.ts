@@ -132,6 +132,31 @@ it("a text that can't be read fails only for those who need it, and not for othe
   expect(whole).toMatchObject({ value: { admitted: true, limits: [{ left: 7 }] } });
 });
 
+it.each([
+  { what: "a correction", one: exactRate(9, HOUR_MS), other: exactRate(9, HOUR_MS) },
+  { what: "the end of work", one: openWork(9), other: openWork(9) },
+])("a text that can't be read: $what changes none of its counts", async ({ one, other }) => {
+  const table = new Table();
+  const store = defineWith(table.connect());
+  const limits = [one, { ...other, key: "other" }];
+  const checked = await store.check(createCheck(1, ...limits), call);
+  table.rows.set("1:other", { value: "secret", until: Number.POSITIVE_INFINITY });
+  const parts = limits.map((limit, i) => ({ limit, mark: checked.limits[i]?.mark ?? "", cost: 0 }));
+  await expect(store.finish({ process: "one", number: 2, check: 1, parts }, call)).rejects.toThrow(
+    "1:other can't be read",
+  );
+  expect(await store.inspect([one], call)).toMatchObject([{ left: 8 }]);
+});
+
+it("a call that comes twice in one step counts once, and hears the same", async () => {
+  const store = defineWith(new Table().connect());
+  const first = store.check(createCheck(1, limit), call);
+  const reset = { process: "one", number: 2, limits: [limit] };
+  const resets = [store.reset(reset, call), store.reset(reset, call)];
+  await first;
+  expect(await Promise.all(resets)).toEqual([true, true]);
+});
+
 it("a transaction that begins anew is decided anew, and the last time counts", async () => {
   const table = new Table();
   const change = table.connect();
