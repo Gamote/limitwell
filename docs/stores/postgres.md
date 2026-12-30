@@ -27,7 +27,7 @@ With TypeScript, add `@types/pg` too. Then [check each request](../getting-start
 
 The first request makes the table that the store needs, in a schema of its own called `limitwell`. All your apps can share it, since every key begins with the name of its `app`. Give your test system another name.
 
-If your database user may not make tables, the log says so, and ends with the SQL. Run it once as a user who may, and `STORE_BACK` in the log says that it worked. You can also [put it into your migrations](../reference/postgres.md#rights-in-postgres).
+If your database user may not make tables, the log says so, and ends with the SQL. Run it once as a user who may, and `STORE_BACK` in the log says that it worked. To give your user the rights before the first release, see [Rights in Postgres](../reference/postgres.md#rights-in-postgres).
 
 Keep the `error` listener. Without one, a connection that breaks while nobody uses it [ends your app](https://node-postgres.com/apis/pool#error).
 

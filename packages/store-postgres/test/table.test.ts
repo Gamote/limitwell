@@ -4,6 +4,7 @@ import { defineLimits, everyone, type Notice, rate } from "limitwell";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { postgres } from "../src/index.ts";
 import { openClient } from "../src/postgres-client.ts";
+import { setUp } from "../src/sql.ts";
 import { clientKinds, type OpenClient } from "./clients.ts";
 import { newApp } from "./open-stores.ts";
 import { type Address, askOnce, type PostgresServer, startServer } from "./servers.ts";
@@ -69,10 +70,9 @@ describe("a user with few rights", () => {
     "utf8",
   );
   /** Read from the documentation, so that what a reader copies is what the tests have. */
-  const [create = "", grants = ""] = Array.from(
-    page.matchAll(/```sql\n(CREATE SCHEMA[^`]+|GRANT[^`]+)```/g),
-    ([, sql = ""]) => sql.replaceAll("your_user", '"web-app"'),
-  );
+  const [, rights = ""] =
+    /```sql\n(CREATE SCHEMA[^`]+)```/.exec(page.replaceAll("your_user", '"web-app"')) ?? [];
+  const everything = setUp('"web-app"');
   const ask = (sql: string) => askOnce(server.address, sql);
   beforeAll(() => ask(`CREATE ROLE "web-app" LOGIN PASSWORD '${user.password}'`));
   afterAll(() => ask('DROP OWNED BY "web-app"; DROP ROLE "web-app"'));
@@ -86,8 +86,7 @@ describe("a user with few rights", () => {
 
   it("needs no more than the documentation says, also where the table is there already", async () => {
     for (let time = 0; time < 2; time++) {
-      await ask(create);
-      await ask(grants);
+      await ask(rights);
       expect(await firstError()).toBeUndefined();
     }
   });
@@ -96,11 +95,11 @@ describe("a user with few rights", () => {
     { what: "may not make the table", before: "" },
     {
       what: "may not see the schema",
-      before: `${create}; REVOKE ALL ON SCHEMA limitwell FROM "web-app"`,
+      before: `${everything} REVOKE ALL ON SCHEMA limitwell FROM "web-app"`,
     },
     ...["SELECT", "INSERT", "UPDATE", "DELETE"].map((right) => ({
       what: `has no ${right}`,
-      before: `${create}; ${grants}; REVOKE ${right} ON limitwell.counts FROM "web-app"`,
+      before: `${everything} REVOKE ${right} ON limitwell.counts FROM "web-app"`,
     })),
   ])("who $what finds in the log what to run, up to the end of the line", async ({ before }) => {
     await ask(before);
@@ -111,11 +110,6 @@ describe("a user with few rights", () => {
     await ask(sql);
     expect(await firstError()).toBeUndefined();
     await expect(process.limits.inspect({ total: everyone })).resolves.toBeDefined();
-  });
-
-  it("may make the table in a schema that somebody has made for it", async () => {
-    await ask('CREATE SCHEMA limitwell AUTHORIZATION "web-app"');
-    expect(await firstError()).toBeUndefined();
   });
 });
 

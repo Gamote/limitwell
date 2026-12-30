@@ -44,20 +44,16 @@ While Postgres answers, at most ten connections of your pool are in use for requ
 
 ## Rights in Postgres
 
-The first request makes the table if it's missing. To do it yourself, such as in a migration, run this. What is there already stays as it is:
+The first request makes a schema called `limitwell`, and the table of the store in it. If your database user may not make a schema, run this once as a user who may:
 
 ```sql
 CREATE SCHEMA IF NOT EXISTS limitwell;
-CREATE TABLE IF NOT EXISTS limitwell.counts (key text COLLATE "C" PRIMARY KEY, value text NOT NULL, until bigint NOT NULL);
-CREATE INDEX IF NOT EXISTS counts_until_idx ON limitwell.counts (until);
+GRANT USAGE, CREATE ON SCHEMA limitwell TO your_user;
 ```
 
-If your app connects as a user who doesn't own the table, give this user the rights:
+The store then makes its table by itself, so you need no migration for it. The table can change with a new version of Limitwell.
 
-```sql
-GRANT USAGE ON SCHEMA limitwell TO your_user;
-GRANT SELECT, INSERT, UPDATE, DELETE ON limitwell.counts TO your_user;
-```
+If your user may not make tables at all, start your app once. The log says what is missing, and ends with the SQL to run. The same helps when several apps share the table, each with a database user of its own.
 
 ## What is stored in Postgres
 
