@@ -54,7 +54,7 @@ Call `take` for every request, and answer with status 429 when `ok` is `false`. 
 
 ## Run more than one server
 
-Counts live in the memory of your app, so a restart clears them and two servers count apart. A [store](stores/README.md) that your servers share changes that, such as Redis. [Start a Redis](https://redis.io/docs/latest/operate/oss_and_stack/install/) first, and then add it to `limits.ts`:
+Counts live in the memory of your app, so a restart clears them and two servers count apart. A [store](stores/README.md) that your servers share changes that, such as Redis or [Postgres](stores/postgres.md). For Redis, [start one](https://redis.io/docs/latest/operate/oss_and_stack/install/) first, and then add it to `limits.ts`:
 
 ```sh
 pnpm add @limitwell/store-redis ioredis

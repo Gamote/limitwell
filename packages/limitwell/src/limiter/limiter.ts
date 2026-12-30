@@ -432,7 +432,7 @@ async function orStoreDown<Answer>(asked: Promise<Answer>): Promise<Answer> {
 const MEMORY_IN_PRODUCTION: NoticeContent = {
   code: NoticeCode.MEMORY_IN_PRODUCTION,
   message:
-    "the counts are in the memory of this process, so several processes each count alone, and a restart forgets them. Pass a store that they share, such as redis() of @limitwell/store-redis, or write `store: memory()` if one process is all there is",
+    "the counts are in the memory of this process, so several processes each count alone, and a restart forgets them. Pass a store that they share, such as redis() of @limitwell/store-redis or postgres() of @limitwell/store-postgres, or write `store: memory()` if one process is all there is",
 };
 const MEMORY_ON_CLOUDFLARE: NoticeContent = {
   code: NoticeCode.MEMORY_IN_PRODUCTION,

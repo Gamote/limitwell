@@ -49,7 +49,7 @@ If you are new to Limitwell, read these three in order:
 ## Run it in production
 
 - [Go to production](guides/go-to-production.md): a short checklist
-- [Choose a store](stores/README.md): memory, [Redis or Valkey](stores/redis.md), [Postgres](stores/on-postgres.md) or [your own](stores/another-store.md)
+- [Choose a store](stores/README.md): memory, [Redis or Valkey](stores/redis.md), [Postgres](stores/postgres.md) or [your own](stores/another-store.md)
 - [Watch your limits](guides/watch-your-limits.md): metrics, three alerts, and who was refused
 - [Change limits in an emergency](guides/change-limits-in-an-emergency.md): without a new release
 - [Let someone back in](guides/let-someone-back-in.md): who is locked out and calls you
@@ -76,4 +76,5 @@ If you know the name of a function, look it up in [the list of all functions](re
 | [`@limitwell/nestjs`](https://www.npmjs.com/package/@limitwell/nestjs)                         | Limitwell as a module and decorators for NestJS       |
 | [`@limitwell/nextjs`](https://www.npmjs.com/package/@limitwell/nextjs)                         | Limitwell for the App Router of Next.js               |
 | [`@limitwell/store-redis`](https://www.npmjs.com/package/@limitwell/store-redis)               | Counts in Redis or Valkey, shared by all your servers |
+| [`@limitwell/store-postgres`](https://www.npmjs.com/package/@limitwell/store-postgres)         | Counts in Postgres, shared by all your servers        |
 | [`@limitwell/metrics-prometheus`](https://www.npmjs.com/package/@limitwell/metrics-prometheus) | Metrics for Prometheus                                |

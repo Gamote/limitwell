@@ -107,27 +107,6 @@ declare module "mercurius" {
   };
   export default mercurius;
 }
-declare module "pg" {
-  export class DatabaseError extends Error {}
-  export interface PoolClient {
-    query(sql: string, values?: unknown[]): Promise<{ rows: any[] }>;
-    on(event: "error", listener: (error: Error) => void): this;
-    off(event: "error", listener: (error: Error) => void): this;
-    release(destroy?: boolean): void;
-  }
-  export interface PoolConfig {
-    connectionString?: string | undefined;
-    connectionTimeoutMillis?: number;
-    statement_timeout?: number;
-    idle_in_transaction_session_timeout?: number;
-  }
-  export class Pool {
-    constructor(config?: PoolConfig);
-    connect(): Promise<PoolClient>;
-    on(event: "error", listener: (error: Error) => void): this;
-    end(): Promise<void>;
-  }
-}
 `;
 
 /** The pages whose examples stand in an app of Next.js, and the settings that `create-next-app` gives it. */
@@ -431,6 +410,7 @@ function writeReferenceChecks(app: string, installed: ReadonlyMap<string, Instal
       hono: find("@limitwell/hono"),
       nestjs: find("@limitwell/nestjs"),
       nextjs: find("@limitwell/nextjs"),
+      postgres: find("@limitwell/store-postgres"),
       prometheus: find("@limitwell/metrics-prometheus"),
       redis: find("@limitwell/store-redis"),
     },

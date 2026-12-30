@@ -1,4 +1,4 @@
-# `pnpm check` on every Node version that Limitwell supports, with every Redis and Valkey that it supports.
+# `pnpm check` on every Node version that Limitwell supports, with every Redis, Valkey and Postgres that it supports.
 # `checks-passed` is the one name for a branch rule to require, whatever the jobs are called.
 name: Checks
 on:
@@ -19,15 +19,25 @@ jobs:
     runs-on: ubuntu-latest
     # Each of these images has its server in the PATH, where the tests find it and start it themselves.
     container: ${{ matrix.server }}
+    services:
+      postgres:
+        image: ${{ matrix.postgres }}
+        env:
+          POSTGRES_PASSWORD: postgres
+        # Nothing here outlives the job, so nobody waits for the disk.
+        command: postgres -c max_connections=300 -c fsync=off
+        options: --health-cmd "pg_isready --host localhost" --health-interval 2s --health-retries 30
+    env:
+      LIMITWELL_POSTGRES_URL: postgres://postgres:postgres@postgres:5432/postgres
     strategy:
       matrix:
         include:
-          - { node: 22, server: "redis:6.2" }
-          - { node: 22, server: "valkey/valkey:7.2" }
-          - { node: 24, server: "redis:7.2" }
-          - { node: 24, server: "valkey/valkey:8" }
-          - { node: 26, server: "redis:8" }
-          - { node: 26, server: "valkey/valkey:9" }
+          - { node: 22, server: "redis:6.2", postgres: "postgres:15" }
+          - { node: 22, server: "valkey/valkey:7.2", postgres: "postgres:16" }
+          - { node: 24, server: "redis:7.2", postgres: "postgres:17" }
+          - { node: 24, server: "valkey/valkey:8", postgres: "postgres:18" }
+          - { node: 26, server: "redis:8", postgres: "postgres:18" }
+          - { node: 26, server: "valkey/valkey:9", postgres: "postgres:19" }
     steps:
       # Node 26 needs libatomic1, which none of the images has.
       - run: apt-get update && apt-get install --yes --no-install-recommends ca-certificates git libatomic1
@@ -81,7 +91,8 @@ jobs:
       - run: pnpm --filter @limitwell/fastify add --save-dev fastify@5.0.0
       - run: pnpm --filter @limitwell/express add --save-dev express-4@npm:express@4.17.0
       - run: pnpm --filter @limitwell/hono add --save-dev hono-4@npm:hono@4.8.0
-      - run: pnpm vitest run packages/fastify packages/express packages/hono
+      - run: pnpm --filter @limitwell/store-postgres add --save-dev pg@8.11.0 postgres@4.1.1
+      - run: pnpm vitest run packages/fastify packages/express packages/hono packages/store-postgres
   # `check` runs this test on Node.
   bun-and-deno:
     runs-on: ubuntu-latest

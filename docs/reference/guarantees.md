@@ -28,7 +28,7 @@ If the clock of the store itself is set ahead, everything it counts is over earl
 
 ## Who gets the next place
 
-When requests wait at a `concurrency` limit, the one that came first gets the next place. If several servers share a Redis, the one that has waited longest is next on all of them, so a busy server can't keep the places for its own line. The order is less exact there, and somebody who came some seconds later can get in first.
+When requests wait at a `concurrency` limit, the one that came first gets the next place. If several servers share a Redis, the one that has waited longest is next on all of them, so a busy server can't keep the places for its own line. The order is less exact there, and somebody who came some seconds later can get in first. With Postgres or a store of your own, each server keeps only the order of its own line.
 
 The same holds for a request that needs several places at once: everyone behind it waits, [even if there is room for them](settings.md#overlimit). A request that waits at several limits is in line at one of them at a time.
 
@@ -44,7 +44,7 @@ Your app keeps answering, unless you chose [`StoreDown.REFUSE`](settings.md#when
 - Limitwell looks for the store again when a request comes, and doesn't let that request wait. So after a quiet time, the first one or two can still find the store away
 - If the store goes away again soon after, each process goes on with the count that it began
 
-If a replica takes over, the last moments can be missing from the counts, since Redis answers before its replicas know. So a few more requests can get in. The end of work can be missing too: its place then stays taken for up to half a minute, and others wait or are refused meanwhile. An attempt that went well then counts as failed. If the replica has no counts at all, your log says [`STORE_FORGETS`](notices.md#store-forgets).
+If a replica takes over, the last moments can be missing from the counts, since Redis answers before its replicas know. With Postgres, they can be missing after a crash too, since no request waits for the disk. So a few more requests can get in. The end of work can be missing too: its place then stays taken for up to half a minute, and others wait or are refused meanwhile. An attempt that went well then counts as failed. If the replica has no counts at all, your log says [`STORE_FORGETS`](notices.md#store-forgets).
 
 While a cluster moves your counts key by key, [each server counts alone](../stores/redis-cluster.md#when-you-move-slots).
 
@@ -82,7 +82,7 @@ A store keeps the counts of each caller, and forgets them by itself:
 Where you can meet the name of a caller:
 
 - With `memory()`, counts are kept under the name that you passed
-- With every other store, such as Redis, they are kept under a hash of it, also in your app while the store is away. [Whoever can read your Redis](redis.md#what-is-stored-in-redis) can still find out whether a certain name is there
+- With every other store, such as Redis, they are kept under a hash of it, also in your app while the store is away. Whoever can read your [Redis](redis.md#what-is-stored-in-redis) or [Postgres](postgres.md#what-is-stored-in-postgres) can still find out whether a certain name is there
 - Your log has it only when something is wrong with it, such as `user:undefined` or an address that can't be read. An error that your own function throws is written as it is
 - Metrics never have it
 - An [observer](metrics.md#observers) gets it with every decision, and how long you keep it is up to you

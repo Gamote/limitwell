@@ -10,6 +10,8 @@ pnpm install
 
 A Redis or Valkey, which the tests start themselves:
   macOS: brew install redis        Debian, Ubuntu: apt install redis-server
+
+Docker, in which the tests start a Postgres, or the URL of one in LIMITWELL_POSTGRES_URL
 ```
 
 ## Commands

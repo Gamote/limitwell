@@ -405,7 +405,7 @@ export class ReportsController {
 
 ## Several servers
 
-With [Redis](../stores/redis.md), all your servers count together. Create its client in `limits.ts`:
+With [Redis or Postgres](../stores/README.md), all your servers count together. Create its client in `limits.ts`:
 
 ```ts
 import { nestLimiter } from "@limitwell/nestjs";

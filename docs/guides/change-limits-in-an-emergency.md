@@ -4,7 +4,7 @@ A limit refuses people it shouldn't, and a new release takes half an hour. Build
 
 ## Build in the switches
 
-Your app reads both every five seconds, here from the Redis that has your counts:
+Your app reads both every five seconds, here from the Redis that has your counts. If yours are in Postgres, [a small table](#with-postgres) does the same:
 
 ```sh
 pnpm add limitwell @limitwell/store-redis ioredis
@@ -80,6 +80,70 @@ It ends by itself after an hour, in case nobody remembers. To end it earlier, ru
 | `OFF`      | Limits neither count nor refuse |
 
 Use `LOG_ONLY`, since it shows you when it's safe to go back. [Metrics](watch-your-limits.md) say at any moment how many requests would have been refused, in `limitwell_decisions_total` with the outcome `WOULD_REFUSE`. Your log says it only [once an hour](../reference/notices.md#would-refuse), so its silence in between means nothing.
+
+## With Postgres
+
+Make a table for the switches:
+
+```sql
+CREATE TABLE switches (name text PRIMARY KEY, value text NOT NULL, until timestamptz NOT NULL DEFAULT 'infinity');
+```
+
+```ts
+import { postgres } from "@limitwell/store-postgres";
+import { defineLimits, Override, rate } from "limitwell";
+import { Pool } from "pg";
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  connectionTimeoutMillis: 1_000,
+});
+pool.on("error", (error) => console.error("Postgres:", error.message));
+
+let perUser = 100;
+let override: Override | undefined;
+let overrideUntil = 0;
+
+async function readSwitches() {
+  const { rows } = await pool.query("SELECT name, value, until FROM switches WHERE until > now()");
+  const find = (name: string) => rows.find((row) => row.name === name);
+  const number = Number(find("perUser")?.value ?? 100);
+  if (number > 0) perUser = number;
+  const found = find("override");
+  override = Object.values(Override).find((value) => value === found?.value);
+  overrideUntil = Number(found?.until ?? 0);
+}
+
+function read() {
+  readSwitches().catch((error) => console.error("Switches:", error.message));
+}
+read();
+setInterval(read, 5_000).unref();
+
+export const limits = defineLimits(
+  { perUser: rate(() => perUser, { minutes: 1 }, { fallback: 100 }) },
+  {
+    store: postgres(pool, { app: "shop" }),
+    override: () => (Date.now() < overrideUntil ? override : undefined),
+  },
+);
+```
+
+This changes the number:
+
+```sql
+INSERT INTO switches VALUES ('perUser', '300')
+ON CONFLICT (name) DO UPDATE SET value = excluded.value, until = excluded.until;
+```
+
+And this lets everyone through for an hour, also if Postgres goes away meanwhile:
+
+```sql
+INSERT INTO switches VALUES ('override', 'LOG_ONLY', now() + interval '1 hour')
+ON CONFLICT (name) DO UPDATE SET value = excluded.value, until = excluded.until;
+```
+
+To take one back, run `DELETE FROM switches WHERE name = 'perUser'`, or the same with `'override'`.
 
 ## Keep your login out of it
 

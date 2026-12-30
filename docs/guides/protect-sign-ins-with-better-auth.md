@@ -158,7 +158,7 @@ The email and the username of one person count apart. So someone who knows both 
 ## Before you ship
 
 - [Tell better-auth how to find the visitor's address](https://www.better-auth.com/docs/concepts/rate-limit#connecting-ip-address). Otherwise a guesser can make up a new one for each try, or everyone shares one.
-- With several servers, [keep the counts in Redis](../stores/redis.md), so that they count together. The store goes beside the name: `{ name: "login", store }`.
+- With several servers, [keep the counts in Redis or Postgres](../stores/README.md), so that they count together. The store goes beside the name: `{ name: "login", store }`.
 - Then sign in with a wrong password six times, and with the right one. The sixth and the last have to be refused. From another network, the right one has to work.
 
 ## Go further

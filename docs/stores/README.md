@@ -2,11 +2,12 @@
 
 A store keeps the counts. All limits that you declare together share one:
 
-| Your app runs                                             | Use                                                                    |
-| --------------------------------------------------------- | ---------------------------------------------------------------------- |
-| As one process                                            | Memory, which is there by default                                      |
-| As several processes, on several servers or on serverless | [Redis or Valkey](redis.md), also [as a cluster](redis-cluster.md)     |
-| With another database that all servers share              | [Postgres](on-postgres.md), or [a store of your own](another-store.md) |
+| Your app runs                                             | Use                                                                |
+| --------------------------------------------------------- | ------------------------------------------------------------------ |
+| As one process                                            | Memory, which is there by default                                  |
+| As several processes, on several servers or on serverless | [Redis or Valkey](redis.md), also [as a cluster](redis-cluster.md) |
+| The same, and Postgres is the database that you have      | [Postgres](postgres.md)                                            |
+| With another database that all servers share              | [A store of your own](another-store.md)                            |
 
 In memory, every process counts alone. If your app runs on four servers, a caller can get four times the number.
 

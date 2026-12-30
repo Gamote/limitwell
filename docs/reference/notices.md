@@ -33,9 +33,9 @@ An error when your app starts is something else. See [Mistakes at the start](#mi
 
 Your store doesn't answer, so each limit does what its [`whenStoreDown`](settings.md#whenstoredown) says. By default, each process counts alone.
 
-Look at the store, and at the network between it and your app. The message ends with the error of your store's client, and with the cause of that error. When it says "No answer within 500 ms", the store may only be slow or far away: give it more time with [`deadline`](redis.md#redis). When your app learns the reason later, such as that there is no connection, a second line names it.
+Look at the store, and at the network between it and your app. The message ends with the error of your store's client, and with the cause of that error. When it says "No answer within 500 ms", the store may only be slow or far away: give it more time with the `deadline` of [`redis()`](redis.md#redis) or [`postgres()`](postgres.md#postgres). When your app learns the reason later, such as that there is no connection, a second line names it.
 
-If Redis is well again and `STORE_BACK` doesn't come, your client may still wait on a dead connection. The [settings for your client](../stores/redis.md) end that.
+If the store is well again and `STORE_BACK` doesn't come, your client may still wait on a dead connection. The settings for your client end that, for [Redis](../stores/redis.md) and for [Postgres](../stores/postgres.md).
 
 ### `STORE_BACK` <a name="store-back"></a>
 

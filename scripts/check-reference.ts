@@ -75,6 +75,12 @@ const documented: Readonly<Record<string, Documented>> = {
     },
   },
   "memory()": { options: { type: "MemoryOptions", call: "memory(options)" } },
+  "postgres()": {
+    options: {
+      type: "PostgresOptions",
+      call: "fromPostgres.postgres({ reserve() {}, stats: {} }, options)",
+    },
+  },
   "redis()": { options: { type: "RedisOptions", call: "fromRedis.redis(() => {}, options)" } },
   "limits.take()": { answer: { allowed: "Allowed<string>", refused: "Refused" } },
   "limits.run()": { fields: "Done<string, unknown>" },
@@ -258,6 +264,7 @@ export interface ReferencePackages {
   readonly hono: ReferencePackage;
   readonly nestjs: ReferencePackage;
   readonly nextjs: ReferencePackage;
+  readonly postgres: ReferencePackage;
   readonly prometheus: ReferencePackage;
   readonly redis: ReferencePackage;
 }
@@ -484,6 +491,7 @@ import type {
   LimitDecision, LimitOptions, LimitState, LimitsOptions, MemoryOptions, Notice, NoticeCode, Observer, Outcome,
   OverLimit, Override, QuotaOptions, RateLimit, RateOptions, Reason, Refused, Store, StoreDown, Wait,
 } from "limitwell";
+import type { PostgresOptions } from "@limitwell/store-postgres";
 import type { RedisOptions } from "@limitwell/store-redis";
 
 type AbortSignal = import("limitwell").Held["signal"];
@@ -503,7 +511,7 @@ ${checks.join("\n")}
 }
 
 function writeValues(
-  { core, express, fastify, hono, nestjs, nextjs, prometheus, redis }: ReferencePackages,
+  { core, express, fastify, hono, nestjs, nextjs, postgres, prometheus, redis }: ReferencePackages,
   checks: readonly string[],
 ): string {
   return `import { inspect } from "node:util";
@@ -513,6 +521,7 @@ import * as fromFastify from "${fastify.name}";
 import * as fromHono from "${hono.name}";
 import * as fromNest from "${nestjs.name}";
 import * as fromNext from "${nextjs.name}";
+import * as fromPostgres from "${postgres.name}";
 import * as fromPrometheus from "${prometheus.name}";
 import * as fromCore from "${core.name}";
 import * as fromRedis from "${redis.name}";
@@ -523,7 +532,7 @@ import { checkOptions } from "${fastify.folder}/parts/http/requests/options.js";
 
 const { addressKey, concurrency, defineLimits, Every, failures, memory, OverLimit, quota, rate, StoreDown } = fromCore;
 const { fastifyLimiter } = fromFastify;
-const exported = { ...fromCore, ...fromExpress, ...fromFastify, ...fromHono, ...fromNest, ...fromNext, ...fromPrometheus, ...fromRedis };
+const exported = { ...fromCore, ...fromExpress, ...fromFastify, ...fromHono, ...fromNest, ...fromNext, ...fromPostgres, ...fromPrometheus, ...fromRedis };
 const limits = defineLimits({ a: fromCore.rate(1, ${minute}) });
 // Which settings were left out doesn't matter here.
 const readSettings = (limit) => ({ ...readAll(limit, "a"), defaults: undefined });

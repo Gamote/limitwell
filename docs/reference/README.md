@@ -14,6 +14,7 @@ Everything by name. Each function has an entry with its arguments, their default
 | [`limits.take()`](calls.md#limitstake)       | Checks whether a request can go ahead, and counts it               |
 | [`limits.run()`](calls.md#limitsrun)         | Checks the limits, and does your work                              |
 | [`redis()`](redis.md#redis)                  | Keeps the counts in Redis or Valkey, with `@limitwell/store-redis` |
+| [`postgres()`](postgres.md#postgres)         | Keeps the counts in Postgres, with `@limitwell/store-postgres`     |
 | [`addressKey()`](settings.md#addresskey)     | Turns an IP address into a caller                                  |
 
 ## What some apps need

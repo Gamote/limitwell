@@ -30,6 +30,7 @@ const FOLDERS = {
     "scripts/short", // what the short scripts are made of
     ".",
   ],
+  "store-postgres": ["."],
   http: [
     "refusals", // what a refused request gets: status, sentence, headers
     "web", // a request, its answer and a timer, as every platform has them

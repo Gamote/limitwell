@@ -2,7 +2,7 @@
 
 ## Set up
 
-You need [Node](https://nodejs.org), in the version of `.nvmrc`, and [pnpm](https://pnpm.io). The tests also ask a real Redis or Valkey, which they start and stop themselves: `brew install redis` on macOS, `apt install redis-server` on Debian and Ubuntu. Without one, only the tests in `packages/store-redis/test/` fail.
+You need [Node](https://nodejs.org), in the version of `.nvmrc`, and [pnpm](https://pnpm.io). The tests also ask a real Redis or Valkey, which they start and stop themselves: `brew install redis` on macOS, `apt install redis-server` on Debian and Ubuntu. A Postgres they start in [Docker](https://docs.docker.com/get-started/get-docker/), or you name one that is there already in `LIMITWELL_POSTGRES_URL`. Without these, only the tests in `packages/store-redis/test/` and `packages/store-postgres/test/` fail.
 
 ```sh
 pnpm install
@@ -17,6 +17,7 @@ pnpm check
 | ------------------------------ | ------------------------------------------------------------- |
 | `packages/limitwell/`          | The core with the memory store. It needs no other package.    |
 | `packages/store-redis/`        | The store for Redis and Valkey                                |
+| `packages/store-postgres/`     | The store for Postgres                                        |
 | `packages/fastify/`            | The plugin for Fastify                                        |
 | `packages/express/`            | The middleware for Express                                    |
 | `packages/hono/`               | The middleware for Hono                                       |

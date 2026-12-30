@@ -59,4 +59,4 @@ The error, a `LimitError`, says what is wrong and what to write instead. Usually
 
 ## Your script doesn't end
 
-Limitwell keeps no program running, but an open connection to your store does. Close your client, such as with `client.quit()` for Redis.
+Limitwell keeps no program running, but an open connection to your store does. Close your client, such as with `client.quit()` for Redis, or `pool.end()` for Postgres.

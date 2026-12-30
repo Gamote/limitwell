@@ -6,7 +6,7 @@ Limit how much each user of your app can do.
 
 - Requests, slow work, failed logins, AI tokens, and usage per day or month
 - Any framework: Fastify, Express, Hono, Koa, NestJS, Next.js, or none at all
-- Any store: memory, Redis, Valkey, or one of your own
+- Any store: memory, Redis, Valkey, Postgres, or one of your own
 - Exact: with 100 a minute, no more than 100 pass in any 60 seconds, wherever you start to count
 - Your app keeps running when the store goes away
 - Written in TypeScript, without dependencies

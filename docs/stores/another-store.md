@@ -1,6 +1,6 @@
 # Write your own store
 
-You need this only if your counts can't live in memory, Redis or Valkey, such as when a database is all you have. For Postgres, there is [a finished one to copy](on-postgres.md).
+You need this only if your counts can't live in memory, [Redis, Valkey](redis.md) or [Postgres](postgres.md), such as when another database is all you have.
 
 Your store reads a few short texts and saves them again. Limitwell does everything else: it counts, decides who gets in, and knows a request that arrives twice. What the texts say never matters to you.
 
@@ -62,7 +62,7 @@ All processes on this computer that open the file now count together. While SQLi
 
 ## What `change` has to do
 
-Limitwell calls `change(keys, decide, { signal })` for one request, or for several together. Whoever needs a key that is in use waits in your app until that call has ended, and then goes with all others who wait. So each server has at most ten calls under way, never two for the same key, and a pool of ten connections is enough. `change` can be `async`. Do all of this in one step, which in most databases is a transaction, on a connection that no other call uses meanwhile:
+Limitwell calls `change(keys, decide, { signal, deadlineMs })` for one request, or for several together. Whoever needs a key that is in use waits in your app until that call has ended, and then goes with all others who wait. So each server has at most ten calls under way, never two for the same key, and a pool of ten connections is enough. `change` can be `async`. Do all of this in one step, which in most databases is a transaction, on a connection that no other call uses meanwhile:
 
 1. Lock the keys, also those under which there is nothing yet
 2. Read the time, from the database if several servers use it
@@ -70,16 +70,19 @@ Limitwell calls `change(keys, decide, { signal })` for one request, or for sever
 4. Call `decide` with the texts and the time, and save every row that it returns
 5. Commit, and only then return
 
-| Name     | What it is                                                                                        |
-| -------- | ------------------------------------------------------------------------------------------------- |
-| `keys`   | Texts, each of them once. Up to 50, or more if a single request needs more                        |
-| `decide` | Takes the texts in the order of `keys`, and the time in milliseconds since 1970                   |
-| `signal` | Is aborted after half a second, or after the `deadline` that you write beside `change`            |
-| `key`    | Where to save a row that `decide` returned. Always one of `keys`                                  |
-| `value`  | The text to save there. Empty if there is nothing left to keep                                    |
-| `until`  | When you may delete the row, in whole milliseconds since 1970. 0 if there is nothing left to keep |
+| Name         | What it is                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------- |
+| `keys`       | Texts, each of them once. Up to 50, or more if a single request needs more                        |
+| `decide`     | Takes the texts in the order of `keys`, and the time in milliseconds since 1970                   |
+| `signal`     | Is aborted after half a second, or after the `deadline` that you write beside `change`            |
+| `deadlineMs` | That time in milliseconds, for a database that can end a step by itself                           |
+| `key`        | Where to save a row that `decide` returned. Always one of `keys`                                  |
+| `value`      | The text to save there. Empty if there is nothing left to keep                                    |
+| `until`      | When you may delete the row, in whole milliseconds since 1970. 0 if there is nothing left to keep |
 
 Where there is nothing under a key, give `decide` a `null` or `undefined` in its place. It returns an empty list if nothing changes. A row with an empty `value` can be saved or deleted, either is right. Lock the keys in the order in which they come, and two requests never wait for each other in a circle.
+
+The read has to see what others saved while you waited for the lock. In Postgres it does if it's a statement of its own, and [the isolation level](https://www.postgresql.org/docs/current/transaction-iso.html) is `READ COMMITTED`.
 
 If something fails, undo the whole step and throw. If a connection to a server is lost, also one of several, throw this:
 
@@ -216,6 +219,7 @@ If the four numbers add up to more than 100, two requests got in each other's wa
 They pass, and your store is still wrong, if it
 
 - uses a client that connects again by itself and then sends the write, for the first time or once more. The new connection knows of no lock and of nothing that was read, so too many get in
+- locks the rows that it finds, as `SELECT … FOR UPDATE` does, and nothing for a new caller, who has none
 - reads the time before the lock, or before the rows where there is none, since each single answer is then still right for some moment within its call
 - takes the time from your servers although their clocks differ
 - cuts off long keys or long texts
@@ -228,5 +232,5 @@ Servers that use the same count take turns in your database, and each turn reads
 
 ## Go further
 
-- [A store on Postgres](on-postgres.md) to copy, with the usual mistakes there
+- [The store for Postgres](https://github.com/Gamote/limitwell/tree/main/packages/store-postgres/src) is made with `defineStore()` too, if you look for a larger example
 - [A store without `defineStore()`](without-define-store.md), for a place that counts by itself, or for two stores on one table

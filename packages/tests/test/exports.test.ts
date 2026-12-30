@@ -4,6 +4,7 @@ import * as hono from "@limitwell/hono";
 import * as prometheus from "@limitwell/metrics-prometheus";
 import * as nestjs from "@limitwell/nestjs";
 import * as nextjs from "@limitwell/nextjs";
+import * as postgres from "@limitwell/store-postgres";
 import * as redis from "@limitwell/store-redis";
 import * as limitwell from "limitwell";
 import * as forFrameworks from "limitwell/adapter";
@@ -67,6 +68,7 @@ it.each([
     names: ["HeaderStyle", "beforeHandler", "nestLimiter"],
   },
   { name: "@limitwell/nextjs", exported: nextjs, names: ["HeaderStyle", "nextLimiter"] },
+  { name: "@limitwell/store-postgres", exported: postgres, names: ["postgres"] },
   { name: "@limitwell/store-redis", exported: redis, names: ["redis"] },
 ])("exports only what is meant to be public: $name", ({ exported, names }) => {
   expect(Object.keys(exported).sort()).toEqual(names);

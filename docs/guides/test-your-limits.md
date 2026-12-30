@@ -194,6 +194,6 @@ This works where `transform` covers `.js` files too, as in a project from NestJS
 
 ## Which store to test with
 
-Test in memory. Every store follows the same rules, and Redis has its own clock, which a test can't move.
+Test in memory. Every store follows the same rules, and Redis and Postgres have clocks of their own, which a test can't move.
 
 If you do test with Redis, give every run its own name: ``redis(client, { app: `test-${randomUUID()}` })``.

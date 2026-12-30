@@ -1,0 +1,82 @@
+{
+  "name": "@limitwell/store-postgres",
+  "version": "0.0.0",
+  "description": "Keeps the counts of Limitwell in Postgres, for all your servers together.",
+  "keywords": [
+    "postgres",
+    "postgresql",
+    "pg",
+    "postgres.js",
+    "rate-limit",
+    "rate-limiter",
+    "rate-limiting",
+    "distributed",
+    "limitwell",
+    "typescript"
+  ],
+  "homepage": "https://github.com/Gamote/limitwell#readme",
+  "bugs": {
+    "url": "https://github.com/Gamote/limitwell/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gamote/limitwell.git",
+    "directory": "packages/store-postgres"
+  },
+  "license": "MIT",
+  "author": "David Gamote",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && rolldown -c ../../rolldown.config.ts",
+    "prepack": "pnpm build",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "limitwell": "workspace:^",
+    "pg": "^8.11.0",
+    "postgres": "^4.1.1"
+  },
+  "peerDependenciesMeta": {
+    "pg": {
+      "optional": true
+    },
+    "postgres": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/pg": "catalog:",
+    "limitwell": "workspace:*",
+    "pg": "catalog:",
+    "postgres": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

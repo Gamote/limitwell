@@ -81,18 +81,18 @@ The throttler counts each route by itself, and Limitwell counts all routes toget
 
 From [`rate-limiter-flexible`](https://github.com/animir/node-rate-limiter-flexible):
 
-| You have                           | You write                                                                                                                    |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `points: 100, duration: 60`        | `rate(100, { minutes: 1 })`                                                                                                  |
-| `consume(key)`, which rejects      | `take`, which never rejects. Look at `answer.ok`                                                                             |
-| `consume(key, 5)`                  | [`counts` and `cost`](../limits/costs.md). A refused request costs nothing                                                   |
-| `blockDuration`                    | [`block`](../limits/blocks.md)                                                                                               |
-| `execEvenly: true`                 | `burst: 1` with [`waitUpTo`](../limits/waiting.md)                                                                           |
-| `insuranceLimiter`                 | Nothing. Each server counts alone by default while the store is away                                                         |
-| `keyPrefix`                        | `name`                                                                                                                       |
-| `get(key)`, `delete(key)`          | [`inspect` and `reset`](let-someone-back-in.md)                                                                              |
-| `get` and `consume` around a login | [`failures`](protect-a-login.md) with `run`                                                                                  |
-| A store in another database        | Redis, Valkey or memory, [a store for Postgres](../stores/on-postgres.md) to copy, or [your own](../stores/another-store.md) |
+| You have                           | You write                                                                                                 |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `points: 100, duration: 60`        | `rate(100, { minutes: 1 })`                                                                               |
+| `consume(key)`, which rejects      | `take`, which never rejects. Look at `answer.ok`                                                          |
+| `consume(key, 5)`                  | [`counts` and `cost`](../limits/costs.md). A refused request costs nothing                                |
+| `blockDuration`                    | [`block`](../limits/blocks.md)                                                                            |
+| `execEvenly: true`                 | `burst: 1` with [`waitUpTo`](../limits/waiting.md)                                                        |
+| `insuranceLimiter`                 | Nothing. Each server counts alone by default while the store is away                                      |
+| `keyPrefix`                        | `name`                                                                                                    |
+| `get(key)`, `delete(key)`          | [`inspect` and `reset`](let-someone-back-in.md)                                                           |
+| `get` and `consume` around a login | [`failures`](protect-a-login.md) with `run`                                                               |
+| A store in another database        | [Redis, Valkey, Postgres](../stores/README.md) or memory, or [your own store](../stores/another-store.md) |
 
 From [`@upstash/ratelimit`](https://github.com/upstash/ratelimit-js), for the [package for Next.js](../frameworks/nextjs.md):
 

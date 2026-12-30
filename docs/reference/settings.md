@@ -24,14 +24,14 @@ export const limits = defineLimits(
 | `limits`  | object | Your limits, by names that you choose. See below |
 | `options` | object | See below                                        |
 
-| Option                  | Type                          | Default           | What it does                                                                                                   |
-| ----------------------- | ----------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------- |
-| `store`                 | `Store`                       | memory            | Keeps the counts: [`memory()`](#memory), [`redis()`](redis.md#redis) or [your own](../stores/another-store.md) |
-| `name`                  | `string`                      | `"limits"`        | Tells two sets of limits apart, in one store and in the notices                                                |
-| `longestWork`           | [`Duration`](#duration)       | `{ minutes: 15 }` | Stops work that runs longer, through its signal, and gives its place back                                      |
-| `log`                   | `(notice) => void`            | the console       | Receives the [notices](notices.md). When it fails, they go to the console                                      |
-| `observe`               | `Observer[]`                  | none              | Tells your [observers](metrics.md#observers) about every decision                                              |
-| [`override`](#override) | `() => Override \| undefined` | none              | Switches all limits off while your app runs                                                                    |
+| Option                  | Type                          | Default           | What it does                                                                                                                                         |
+| ----------------------- | ----------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `store`                 | `Store`                       | memory            | Keeps the counts: [`memory()`](#memory), [`redis()`](redis.md#redis), [`postgres()`](postgres.md#postgres) or [your own](../stores/another-store.md) |
+| `name`                  | `string`                      | `"limits"`        | Tells two sets of limits apart, in one store and in the notices                                                                                      |
+| `longestWork`           | [`Duration`](#duration)       | `{ minutes: 15 }` | Stops work that runs longer, through its signal, and gives its place back                                                                            |
+| `log`                   | `(notice) => void`            | the console       | Receives the [notices](notices.md). When it fails, they go to the console                                                                            |
+| `observe`               | `Observer[]`                  | none              | Tells your [observers](metrics.md#observers) about every decision                                                                                    |
+| [`override`](#override) | `() => Override \| undefined` | none              | Switches all limits off while your app runs                                                                                                          |
 
 Returns an object with [`take()`](calls.md#limitstake), [`run()`](calls.md#limitsrun), [`hold()`](calls.md#limitshold) and the [other calls](calls.md).
 

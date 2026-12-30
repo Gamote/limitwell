@@ -198,4 +198,4 @@ One request can contain a hundred sign-ins. So call [`signIn`](protect-a-login.m
 
 - Give a slow field [a number of its own](https://github.com/slicknode/graphql-query-complexity/blob/master/src/estimators/fieldExtensions/README.md), with `fieldExtensionsEstimator()` between the two others
 - [Offer plans](offer-plans.md) with more points
-- [Keep the counts in Redis](../stores/redis.md) if you have several servers
+- [Keep the counts in Redis or Postgres](../stores/README.md) if you have several servers
