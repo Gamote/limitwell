@@ -33,8 +33,8 @@ describe("the tests for stores notice a `change` that", () => {
   const block = "a reset ends a block in every process, and forgets those before it";
 
   it.each<[string, (index: number) => Mistakes, string, string]>([
-    ["locks no key without a text", () => ({ locksNoMissingKey: true }), rush, "got 1000"],
-    ["locks nothing", () => ({ locksNothing: true }), rush, "got 1000"],
+    ["locks no key without a text", () => ({ locksNoMissingKey: true }), rush, "expected 5, got"],
+    ["locks nothing", () => ({ locksNothing: true }), rush, "expected 5, got"],
     ["saves nothing", () => ({ savesNothing: true }), block, "3 requests in a row were let in"],
     [
       "takes the time from its own server",

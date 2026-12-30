@@ -62,7 +62,7 @@ All processes on this computer that open the file now count together. While SQLi
 
 ## What `change` has to do
 
-Limitwell calls `change(keys, decide, { signal })` for every request, also while earlier calls still run. It can be `async`. Do all of this in one step, which in most databases is a transaction, on a connection that no other call uses meanwhile:
+Limitwell calls `change(keys, decide, { signal })` for one request, or for several together. Whoever needs a key that is in use waits in your app until that call has ended, and then goes with all others who wait. So each server has at most ten calls under way, never two for the same key, and a pool of ten connections is enough. `change` can be `async`. Do all of this in one step, which in most databases is a transaction, on a connection that no other call uses meanwhile:
 
 1. Lock the keys, also those under which there is nothing yet
 2. Read the time, from the database if several servers use it
@@ -72,7 +72,7 @@ Limitwell calls `change(keys, decide, { signal })` for every request, also while
 
 | Name     | What it is                                                                                        |
 | -------- | ------------------------------------------------------------------------------------------------- |
-| `keys`   | One or more texts, each of them once                                                              |
+| `keys`   | Texts, each of them once. Up to 50, or more if a single request needs more                        |
 | `decide` | Takes the texts in the order of `keys`, and the time in milliseconds since 1970                   |
 | `signal` | Is aborted after half a second, or after the `deadline` that you write beside `change`            |
 | `key`    | Where to save a row that `decide` returned. Always one of `keys`                                  |
@@ -132,7 +132,7 @@ export const store = defineStore({
 - Read the time with the rows or after them. If it is older than they are, too many get in
 - Give each call a connection of its own, if your client remembers on the connection what was read
 
-At one count that everybody uses, only about one request gets through in two round trips to the database. Whoever doesn't make it in time goes on without your store.
+At one count that everybody uses, only about one of your servers gets through in two round trips to the database, with all requests that wait there. Whoever doesn't make it in time goes on without your store.
 
 If your database has no such write, use another one. Two requests at the same moment would both take the last place.
 
@@ -224,7 +224,7 @@ They pass, and your store is still wrong, if it
 
 ## When Redis is the better choice
 
-All requests that use the same count take turns in your database, and each one reads and writes the whole text. That is fine for a limit for each caller. It gets slow where one count is used by everybody at once: a limit that hundreds of servers share, or one with hundreds of pieces of work open. [Redis](redis.md) does the same in less time.
+Servers that use the same count take turns in your database, and each turn reads and writes the whole text. That is fine for a limit for each caller. It gets slow where one count is used by everybody at once: a limit that hundreds of servers share, or one with hundreds of pieces of work open. [Redis](redis.md) does the same in less time.
 
 ## Go further
 

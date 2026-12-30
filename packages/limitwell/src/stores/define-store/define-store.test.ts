@@ -118,6 +118,20 @@ it("a remembered answer that can't be read: its key is named, and not the text",
   );
 });
 
+it("a text that can't be read fails only for those who need it, and not for others in the same step", async () => {
+  const table = new Table();
+  const store = defineWith(table.connect());
+  const total = { ...exactRate(9, HOUR_MS), key: "total" };
+  table.rows.set("1:exact-rate", { value: "secret", until: Number.POSITIVE_INFINITY });
+  const [, broken, whole] = await Promise.allSettled([
+    store.check(createCheck(1, total), call),
+    store.check(createCheck(2, total, limit), call),
+    store.check(createCheck(3, total), call),
+  ]);
+  expect(broken).toMatchObject({ status: "rejected" });
+  expect(whole).toMatchObject({ value: { admitted: true, limits: [{ left: 7 }] } });
+});
+
 it("a transaction that begins anew is decided anew, and the last time counts", async () => {
   const table = new Table();
   const change = table.connect();

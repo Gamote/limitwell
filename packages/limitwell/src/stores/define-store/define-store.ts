@@ -25,14 +25,8 @@ import {
 } from "../store.js";
 import { ChecksUnderWay } from "./checks-under-way.js";
 import { decideStoredCheck } from "./decide-stored-check.js";
+import { type Decide, SharedSteps, type Texts } from "./shared-steps.js";
 import { type ChangedText, readSaved, StoredCounts, textKey } from "./stored-counts.js";
-
-/**
- * Says what has to be saved. It takes the text under each key, in the order of the keys, with `null` or `undefined` where
- * there is none, and the time in milliseconds since 1970. It waits for nothing and changes nothing by itself, so a
- * transaction that has to begin anew calls it again.
- */
-export type Decide = (values: readonly unknown[], now: number) => readonly ChangedText[];
 
 /** What `defineStore()` has to know. */
 export interface DefineStoreOptions
@@ -48,9 +42,6 @@ export interface DefineStoreOptions
 }
 
 const OPTIONS = ["name", "change", "deadline", "keptIn", "findNotices", "onNotice"] as const;
-
-/** In milliseconds that is 1973, and in seconds the year 5138. */
-const LEAST_TIME = 1e11;
 
 /** Makes a store out of a function that changes a few texts in one step. */
 export function defineStore(options: DefineStoreOptions): Store {
@@ -81,13 +72,13 @@ class DefinedStore implements Store {
   readonly keptIn?: NonNullable<Store["keptIn"]>;
   readonly findNotices?: NonNullable<Store["findNotices"]>;
   readonly onNotice?: NonNullable<Store["onNotice"]>;
-  readonly #options: DefineStoreOptions;
+  readonly #steps: SharedSteps;
   readonly #underWay = new ChecksUnderWay();
 
   constructor(options: DefineStoreOptions) {
     const { name, deadline, keptIn, findNotices, onNotice } = options;
     this.name = name;
-    this.#options = options;
+    this.#steps = new SharedSteps(name, (keys, decide, call) => options.change(keys, decide, call));
     this.deadline = deadline;
     if (keptIn !== undefined) this.keptIn = bindTo(options, keptIn);
     if (findNotices !== undefined) this.findNotices = bindTo(options, findNotices);
@@ -188,66 +179,33 @@ class DefinedStore implements Store {
     );
   }
 
-  /**
-   * The last run of `decide` counts. It throws nothing inside of `change`, or a store would have to undo its step for a
-   * mistake that has nothing to do with it.
-   */
   async #change<Answer>(
     asked: readonly string[],
     call: StoreCall,
     decide: (texts: Texts, now: number) => Decided<Answer>,
   ): Promise<Answer> {
-    // In the same order for everybody, so that two calls never wait for each other.
-    const keys = [...new Set(asked)].sort();
-    let whenDone = (): Answer => {
-      throw new Error(`The \`change\` of ${this.name} came back without a call of \`decide\``);
+    let answered: () => Answer = () => {
+      throw new Error("Not decided yet");
     };
-    const run: Decide = (values, now) => {
-      try {
-        const texts = this.#readGiven(keys, values, now);
-        const { answer, changed } = decide(texts, now);
-        whenDone = () => answer;
-        return changed;
-      } catch (error) {
-        whenDone = () => {
-          throw error;
-        };
-        return [];
-      }
-    };
-    await this.#options.change(keys, run, call);
-    return whenDone();
-  }
-
-  #readGiven(keys: readonly string[], values: unknown, now: unknown): Texts {
-    const given = `The \`change\` of ${this.name} gave \`decide\``;
-    if (!Array.isArray(values) || values.length !== keys.length)
-      throw new Error(
-        `${given} ${Array.isArray(values) ? `${values.length} texts` : describe(values)} for ${keys.length} keys. It takes a list with the text under each key, in the order of the keys, and null where there is none`,
-      );
-    if (typeof now !== "number" || !Number.isFinite(now))
-      throw new Error(
-        `${given} ${describe(now)} as the time. It takes a number, the milliseconds since 1970`,
-      );
-    if (now < LEAST_TIME)
-      throw new Error(
-        `${given} ${now} as the time, which seems to be in seconds. It takes milliseconds`,
-      );
-    return new Map(keys.map((key, i) => [key, this.#readValue(key, values[i])]));
-  }
-
-  /** A column that isn't for text gives back something else, such as one for JSON. */
-  #readValue(key: string, value: unknown): string {
-    if (typeof value === "string") return value;
-    if (value === null || value === undefined) return "";
-    throw new Error(
-      `The \`change\` of ${this.name} gave \`decide\` ${typeof value === "object" ? "an object" : `a ${typeof value}`} for the key ${key}. It takes the text as it was saved, so keep it in a column for text`,
-    );
+    await this.#steps.run({
+      keys: [...new Set(asked)],
+      call,
+      decide: (texts, now) => {
+        try {
+          const { answer, changed } = decide(texts, now);
+          answered = () => answer;
+          return changed;
+        } catch (error) {
+          answered = () => {
+            throw error;
+          };
+          return [];
+        }
+      },
+    });
+    return answered();
   }
 }
-
-/** What was read under each key. Empty where there is nothing. */
-type Texts = ReadonlyMap<string, string>;
 
 function limitKey({ key }: StoreLimit): string {
   return textKey(key);

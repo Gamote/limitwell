@@ -4,6 +4,7 @@ import { type DefineStoreOptions, defineStore } from "../src/store.ts";
 import type {
   Store,
   StoreAnswer,
+  StoreCall,
   StoreCheck,
   StoreLimit,
   StoreLimitAnswer,
@@ -34,7 +35,7 @@ const Fate = {
   LOST_BEFORE: "LOST_BEFORE",
   /** Saved, but nobody hears of it. A copy can arrive later. */
   LOST_AFTER: "LOST_AFTER",
-  /** Saved, and for a while the answer doesn't come. Then the client sends it again by itself. */
+  /** Saved, and the answer doesn't come in time. Later the client sends it again by itself. */
   SLOW: "SLOW",
 } as const;
 type Fate = (typeof Fate)[keyof typeof Fate];
@@ -45,7 +46,7 @@ type Change = DefineStoreOptions["change"];
 interface Sent<Answer> {
   readonly what: string;
   readonly sentAt: number;
-  readonly send: () => Promise<Answer>;
+  readonly send: (call: StoreCall) => Promise<Answer>;
   readonly inMemory: () => Promise<Answer>;
   /** Of the time that counted. */
   first?: Answer;
@@ -154,7 +155,7 @@ class World {
     const what = `check ${check.number} of ${process} at ${limits.map(({ key, units, enforced }) => `${units} of ${key}${enforced ? "" : ", which watches"}`).join(" and ")}`;
     const sent = this.#create(
       what,
-      () => store.check(check, call),
+      (sending) => store.check(check, sending),
       () => this.#reference.check(check, call),
     );
     this.#open.push({ check, sent });
@@ -181,7 +182,7 @@ class World {
     await this.#sendOne(
       this.#create(
         what,
-        () => store.finish({ ...finish, parts: parts(checked.heard) }, call),
+        (sending) => store.finish({ ...finish, parts: parts(checked.heard) }, sending),
         () => this.#reference.finish({ ...finish, parts: parts(checked.first) }, call),
       ),
     );
@@ -194,7 +195,7 @@ class World {
     await this.#sendOne(
       this.#create(
         `pause ${pause.number} of ${limit.key} for ${pause.ms} ms`,
-        () => store.pause(pause, call),
+        (sending) => store.pause(pause, sending),
         () => this.#reference.pause(pause, call),
       ),
     );
@@ -208,7 +209,7 @@ class World {
     await this.#sendOne(
       this.#create(
         `reset ${reset.number} of ${limits.map(({ key }) => key).join(" and ")}`,
-        () => store.reset(reset, call),
+        (sending) => store.reset(reset, sending),
         () => this.#reference.reset(reset, call),
       ),
     );
@@ -243,7 +244,8 @@ class World {
     this.notes.push(`${which}${sent.what}: ${fate}`);
     this.#fate = fate;
     this.#underWay = sent;
-    const answered = sent.send().then(
+    const giveUp = new AbortController();
+    const answered = sent.send(giveUp).then(
       (answer) => {
         sent.isAnswered = true;
         sent.heard = answer;
@@ -257,13 +259,14 @@ class World {
     if (fate !== Fate.SLOW) return answered;
     answered.catch((error: unknown) => this.#failures.push(error));
     await turns();
+    giveUp.abort();
   }
 
   readonly #failures: unknown[] = [];
 
   #create<Answer>(
     what: string,
-    send: () => Promise<Answer>,
+    send: (call: StoreCall) => Promise<Answer>,
     inMemory: () => Promise<Answer>,
   ): Sent<Answer> {
     const sent: Sent<Answer> = { what, sentAt: Date.now(), send, inMemory, isAnswered: false };
