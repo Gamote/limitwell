@@ -288,7 +288,10 @@ describeEachPlatform("limits on $platform", (platform) => {
   });
 
   it("take the real cost of work that goes on for a minute after its caller has left", async () => {
-    const { limits, codes } = watchLimits({ tokens: rate(1000, minute, { counts: "tokens" }) });
+    // Longer than the work, so that the first count still stands at its end.
+    const { limits, codes } = watchLimits({
+      tokens: rate(1000, { hours: 1 }, { counts: "tokens" }),
+    });
     const { LimiterModule, Limit, held } = nestLimiter(limits);
     const work = new Work();
     @Controller()
