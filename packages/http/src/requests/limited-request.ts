@@ -60,7 +60,7 @@ export class LimitedRequest<Followed extends Exchange = Exchange> implements Sur
   readonly app: OpenApp;
   readonly isCounted: Surroundings["isCounted"];
   counted: NamedCallers["who"] | undefined;
-  arrivedFrom: string | undefined;
+  arrivedAs: NamedCallers["who"] | undefined;
   readonly #questions: Questions;
   /** Absent as long as nothing is held. */
   #end: WorkEnd | undefined;
@@ -68,6 +68,8 @@ export class LimitedRequest<Followed extends Exchange = Exchange> implements Sur
   /** What has let it in without work that is open. It becomes that when the app asks what the request holds. */
   #letIn: readonly AskAnswer[] = NOTHING_YET;
   #isBeforeHandler = false;
+  /** As the framework has it. Absent where it isn't read on arrival. */
+  #plainAddress: string | undefined;
   #address: string | undefined;
   #handler: HandlerRun | undefined;
 
@@ -89,13 +91,20 @@ export class LimitedRequest<Followed extends Exchange = Exchange> implements Sur
 
   /** Read only once: a request may have none any more when its caller has left, or its body was sent on. */
   get address(): string {
-    this.#address ??= addressKey(this.limiter.framework.readAddress(this.request));
+    this.#address ??= addressKey(
+      this.#plainAddress ?? this.limiter.framework.readAddress(this.request),
+    );
     return this.#address;
+  }
+
+  /** The key of the address is made only for somebody who needs it. */
+  get arrivedFrom(): string | undefined {
+    return this.#plainAddress === undefined ? undefined : this.address;
   }
 
   arrive(): MayGoOn {
     const { onArrival, mayLoseAddress } = this.#questions;
-    if (mayLoseAddress) this.arrivedFrom = this.address;
+    if (mayLoseAddress.length > 0) this.#nameOnArrival(mayLoseAddress);
     return this.#ask(onArrival);
   }
 
@@ -170,6 +179,13 @@ export class LimitedRequest<Followed extends Exchange = Exchange> implements Sur
     // Perhaps nothing changes any more after this.
     look();
     return work;
+  }
+
+  /** A function that needs what a hook finds out names nobody yet, and is asked again before the handler. */
+  #nameOnArrival(limits: readonly RouteLimit[]): void {
+    this.arrivedAs = nameCallers(limits, this.request).who;
+    if (Object.values(this.arrivedAs).some(mayBeAddress))
+      this.#plainAddress = this.limiter.framework.readAddress(this.request);
   }
 
   #nameAgain(): void {

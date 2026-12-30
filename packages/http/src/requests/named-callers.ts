@@ -1,4 +1,4 @@
-import { isSameCaller } from "../callers/same-caller.js";
+import { isSameCaller, readId } from "../callers/same-caller.js";
 import { NO_ADDRESS } from "../callers/watch-address.js";
 import { readAtOnce } from "../routes/read-at-once.js";
 import type { RouteLimit } from "../routes/route-limits.js";
@@ -13,13 +13,15 @@ export interface NamedCallers {
 
 /** What is known of the address of a request that may have lost it, since its caller left or its body was sent on. */
 export interface Origin {
-  /** Absent when it wasn't read then. */
+  /** Whom the functions of the app named on arrival. Absent where none was asked then. */
+  readonly arrivedAs: NamedCallers["who"] | undefined;
+  /** For a function that could name nobody then. Absent when it wasn't read. */
   readonly arrivedFrom: string | undefined;
   /** Has something taken the connection off the request? */
   isDetached(): boolean;
 }
 
-/** Nobody is named again who is in `known`. Whoever counts by address keeps the one of the arrival. */
+/** Nobody is named again who is in `known`. Whoever has lost the address keeps the name of the arrival. */
 export function nameCallers(
   asked: readonly RouteLimit[],
   request: object,
@@ -32,11 +34,11 @@ export function nameCallers(
     try {
       const isKnown = known !== undefined && Object.hasOwn(known, name);
       const caller = isKnown ? known[name] : readAtOnce(nameCaller(request));
-      who[name] = isSameCaller(caller, NO_ADDRESS) ? putBack(caller, origin?.arrivedFrom) : caller;
+      who[name] = isSameCaller(caller, NO_ADDRESS) ? putBack(caller, name, origin) : caller;
     } catch (error) {
       // Some frameworks throw when they look for the address of such a request.
       if (origin?.isDetached()) {
-        who[name] = putBack(undefined, origin.arrivedFrom);
+        who[name] = putBack(undefined, name, origin);
         continue;
       }
       who[name] = undefined;
@@ -45,7 +47,10 @@ export function nameCallers(
   return { who, faults };
 }
 
-/** The caller may have a plan beside the address. */
-function putBack(caller: unknown, address = NO_ADDRESS): unknown {
-  return typeof caller === "object" ? { ...caller, id: address } : address;
+/** Either may have a plan beside the address, and the later one is right. */
+function putBack(caller: unknown, name: string, origin: Origin | undefined): unknown {
+  const arrivedAs = origin?.arrivedAs?.[name];
+  const id = readId(arrivedAs) ?? origin?.arrivedFrom ?? NO_ADDRESS;
+  const named = caller ?? arrivedAs;
+  return typeof named === "object" ? { ...named, id } : id;
 }

@@ -11,6 +11,14 @@ moveTimeByHand();
 const minute = { minutes: 1 } as const;
 const ok = async () => "x";
 
+interface Caller {
+  readonly id: string;
+  readonly plan: "free" | "paid";
+}
+
+/** What a hook finds out. */
+const plans = new WeakMap<FastifyRequest, Caller["plan"]>();
+
 describeEachWay("who is counted, on $way with $version", ({ fastify, rate }) => {
   const PROXY = "10.0.0.1";
   const reported = ["PROXY_NOT_TRUSTED"];
@@ -279,22 +287,32 @@ describeEachWay("who is counted, on $way with $version", ({ fastify, rate }) => 
     expect(codes()).toEqual(reported);
   });
 
-  it("is never read for an app that counts its users, since that makes Node slower", async () => {
-    const { limits } = watchLimits({ perUser: rate(5, minute) });
-    const app = fastify();
-    let reads = 0;
-    app.addHook("onRequest", async ({ raw }) => {
-      const get = () => {
-        reads += 1;
-        return PROXY;
-      };
-      Object.defineProperty(raw.socket, "remoteAddress", { get });
-    });
-    await app.register(fastifyLimiter(limits), { perUser: () => "user:ada" });
-    app.get("/", ok);
-    expect((await app.inject("/")).statusCode).toBe(200);
-    expect(reads).toBe(0);
-  });
+  it.each([
+    { what: "requests", limit: rate(5, minute), asks: {} },
+    {
+      what: "open work that comes with a body",
+      limit: concurrency(5),
+      asks: { payload: { a: 1 } },
+    },
+  ])(
+    "is never read for an app that counts the $what of its users, since that makes Node slower",
+    async ({ limit, asks }) => {
+      const { limits } = watchLimits({ perUser: limit });
+      const app = fastify();
+      let reads = 0;
+      app.addHook("onRequest", async ({ raw }) => {
+        const get = () => {
+          reads += 1;
+          return PROXY;
+        };
+        Object.defineProperty(raw.socket, "remoteAddress", { get });
+      });
+      await app.register(fastifyLimiter(limits), { perUser: () => "user:ada" });
+      app.post("/", ok);
+      expect((await app.inject({ method: "POST", url: "/", ...asks })).statusCode).toBe(200);
+      expect(reads).toBe(0);
+    },
+  );
 
   it("is one caller for all addresses that can't be read, and that is reported with the text", async () => {
     const { limits, notices } = watchLimits({ perCaller: rate(2, minute) });
@@ -367,27 +385,50 @@ describeEachWay("who is counted, on $way with $version", ({ fastify, rate }) => 
     },
   );
 
-  // With a proxy to trust, Fastify throws when such a request is asked for its address, so the smallest plan counts.
-  it.each([
-    { trustProxy: false, plan: "the plan too", says: [] },
-    { trustProxy: PROXY, plan: "no plan", says: ["SIZE_UNUSABLE"] },
-  ])(
-    "is still the address of the arrival, and $plan, when a hook sends the body on before the limit is asked, with trustProxy $trustProxy",
-    async ({ trustProxy, says }) => {
-      const { limits, codes } = watchLimits({ open: concurrency({ free: 3, paid: 9 }) });
-      const app = fastify({ trustProxy });
-      await app.register(fastifyLimiter(limits), {
-        open: (request) => ({ id: byAddress(request), plan: "free" }),
+  // With a proxy to trust, Fastify throws when such a request is asked for its address.
+  describe.each([{ trustProxy: false }, { trustProxy: PROXY }])(
+    "a request whose body a hook sends on before the limit is asked, with trustProxy $trustProxy",
+    ({ trustProxy }) => {
+      const HOME = "2001:db8:1:2::9";
+
+      async function countOne(nameCaller: (request: FastifyRequest) => Caller) {
+        const { limits, codes } = watchLimits({ open: concurrency({ free: 3, paid: 9 }) });
+        const app = fastify({ trustProxy });
+        await app.register(fastifyLimiter(limits), { open: nameCaller });
+        app.addHook("preValidation", async (request) => {
+          plans.set(request, "paid");
+          sendBodyOn(request);
+        });
+        const work = new Work();
+        app.post("/", work.run);
+        void app.inject({ method: "POST", url: "/", remoteAddress: HOME, payload: { a: 1 } });
+        await until(() => work.open === 1);
+        const left = async (open: Caller) => (await limits.inspect({ open })).open?.left;
+        return { left, codes, end: () => work.end() };
+      }
+
+      it("counts for whom the app named on arrival, by as many bits as it says, and by its plan", async () => {
+        const nameCaller = ({ ip }: { ip: string }): Caller => ({
+          id: addressKey(ip, { ipv6Prefix: 56 }),
+          plan: "paid",
+        });
+        const { left, codes, end } = await countOne(nameCaller);
+        expect(await left(nameCaller({ ip: HOME }))).toBe(8);
+        expect(codes()).toEqual([]);
+        end();
       });
-      app.addHook("preValidation", async (request) => sendBodyOn(request));
-      const work = new Work();
-      app.post("/", work.run);
-      void app.inject({ method: "POST", url: "/", remoteAddress: PROXY, payload: { a: 1 } });
-      await until(() => work.open === 1);
-      const caller = { id: addressKey(PROXY), plan: "free" } as const;
-      expect((await limits.inspect({ open: caller })).open?.left).toBe(2);
-      expect(codes()).toEqual(says);
-      work.end();
+
+      it("counts by its address on arrival when the app can't name anybody then", async () => {
+        const { left, codes, end } = await countOne((request) => {
+          const plan = plans.get(request);
+          if (plan === undefined) throw new Error("Its hook hasn't run yet");
+          return { id: byAddress(request), plan };
+        });
+        expect(await left({ id: addressKey(HOME), plan: "paid" })).toBe(8);
+        // Where its function fails later too, nobody knows the plan, and the smallest counts.
+        expect(codes()).toEqual(trustProxy ? ["SIZE_UNUSABLE"] : []);
+        end();
+      });
     },
   );
 

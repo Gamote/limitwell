@@ -21,10 +21,10 @@ export interface Questions {
   readonly onArrival: readonly RouteLimit[];
   readonly beforeHandler: readonly RouteLimit[];
   /**
-   * Does one of `beforeHandler` name its caller by what is known on arrival? That may be the address, and it is read then:
-   * a request has none any more when its body was sent on to another server.
+   * Those of `beforeHandler` that name their caller by what is known on arrival. That may be the address, so they name it
+   * then too: a request has none any more when its body was sent on to another server.
    */
-  readonly mayLoseAddress: boolean;
+  readonly mayLoseAddress: readonly RouteLimit[];
 }
 
 /** So many requests are looked at from the beginning, and from then on one in so many. */
@@ -193,6 +193,6 @@ function splitByTime(all: readonly RouteLimit[], bringsBody: boolean): Questions
   return {
     onArrival: all.filter((limit) => !waits(limit)),
     beforeHandler,
-    mayLoseAddress: beforeHandler.some(({ nameCaller }) => !isAskedBeforeHandler(nameCaller)),
+    mayLoseAddress: beforeHandler.filter(({ nameCaller }) => !isAskedBeforeHandler(nameCaller)),
   };
 }
