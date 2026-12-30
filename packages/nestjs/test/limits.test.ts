@@ -305,10 +305,10 @@ describeEachPlatform("limits on $platform", (platform) => {
       imports: [LimiterModule.forRoot()],
       controllers: [AppController],
     });
+    stopTime();
     const { sent, leave } = app.begin("/ask");
     sent.on("error", () => undefined);
     await until(() => work.begun === 1);
-    stopTime();
     await leave();
     await settle();
     vi.advanceTimersByTime(60_000);
