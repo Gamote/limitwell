@@ -10,6 +10,7 @@ import { hasPlaces } from "../../limits/limit.js";
 import { LimitError } from "../../limits/limit-error.js";
 import { checkFunction, readOptions } from "../../limits/own-options.js";
 import { describe } from "../../reports/describe.js";
+import { readDeadlineMs } from "../deadlines.js";
 import type {
   Store,
   StoreAnswer,
@@ -35,9 +36,14 @@ export interface DefineStoreOptions
   /**
    * Reads the texts under these keys, one at least, gives them to `decide`, and saves what comes back, all in one step:
    * meanwhile no other call reads or writes the same keys, also those under which there is nothing yet. The time is that
-   * of the database, read after the keys were locked.
+   * of the database, read after the keys were locked. `deadlineMs` is the `deadline` in milliseconds, for a database that
+   * can end a step by itself.
    */
-  change(keys: readonly string[], decide: Decide, call: StoreCall): unknown;
+  change(
+    keys: readonly string[],
+    decide: Decide,
+    call: StoreCall & { readonly deadlineMs: number },
+  ): unknown;
 }
 
 const OPTIONS = ["name", "change", "deadline", "keptIn", "findNotices", "onNotice"] as const;
@@ -71,10 +77,11 @@ class DefinedStore implements Store {
 
   constructor(options: DefineStoreOptions) {
     const { name, deadline, keptIn, findNotices, onNotice } = options;
+    const deadlineMs = readDeadlineMs(options);
     this.name = name;
     this.#steps = new SharedSteps(
       name,
-      (keys, decide, call) => options.change(keys, decide, call),
+      (keys, decide, { signal }) => options.change(keys, decide, { signal, deadlineMs }),
       (read, now) => new StoredCounts(now, read, (check) => this.#underWay.mayArrive(check)),
     );
     this.deadline = deadline;

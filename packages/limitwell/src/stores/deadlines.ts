@@ -1,8 +1,17 @@
+import { durationMs } from "../limits/duration.js";
 import { createAbortController, type PlatformAbortSignal } from "../platform/abort.js";
 import { monotonicMs } from "../platform/clock.js";
 import { after, type Cancel } from "../platform/timers.js";
 import { LinkedList } from "./linked-list.js";
-import type { StoreCall } from "./store.js";
+import type { Store, StoreCall } from "./store.js";
+
+const DEFAULT_DEADLINE_MS = 500;
+
+/** The longest that a request waits for one answer of the store. A timer can't wait for much more than some weeks. */
+export function readDeadlineMs({ deadline }: Pick<Store, "deadline">): number {
+  if (deadline === undefined) return DEFAULT_DEADLINE_MS;
+  return durationMs(deadline, "The `deadline`", { longestDays: 1 });
+}
 
 /** A timer that is later than this shows that the process stood still, so the store isn't to blame. */
 const STALL_MS = 20;

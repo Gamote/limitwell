@@ -194,10 +194,14 @@ it("a check that is sent again after its answer is charged at each of its limits
   expect(again.map(({ mark }) => mark)).toEqual(marks);
 });
 
-it("hands on what the limiter knows about the call", async () => {
+it.each([
+  { deadline: undefined, deadlineMs: 500 },
+  { deadline: { seconds: 2 }, deadlineMs: 2000 },
+])("hands on until when somebody waits: $deadlineMs ms", async ({ deadline, deadlineMs }) => {
   const change = vi.fn(new Table().connect());
-  await defineWith(change).inspect([limit], call);
-  expect(change).toHaveBeenCalledWith(["1:exact-rate"], expect.any(Function), call);
+  await defineStore({ name: "Table", deadline, change }).inspect([limit], call);
+  const asked = { signal: call.signal, deadlineMs };
+  expect(change).toHaveBeenCalledWith(["1:exact-rate"], expect.any(Function), asked);
 });
 
 describe("what stays in the database", () => {

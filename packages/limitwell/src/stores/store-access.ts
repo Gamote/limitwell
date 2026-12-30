@@ -1,11 +1,10 @@
-import { durationMs } from "../limits/duration.js";
 import { LimitKind } from "../limits/limit.js";
 import { createAbortController } from "../platform/abort.js";
 import { monotonicMs } from "../platform/clock.js";
 import { NoticeCode } from "../reports/notice.js";
 import type { Notices } from "../reports/notices.js";
 import type { CallNumbers } from "./call-numbers.js";
-import { Deadlines } from "./deadlines.js";
+import { Deadlines, readDeadlineMs } from "./deadlines.js";
 import {
   NoConnection,
   type Store,
@@ -21,7 +20,6 @@ import { readGone, readLimitAnswers, readMarks, readStoreAnswer } from "./store-
 import { StoreDownError } from "./store-down-error.js";
 import { StoreUsers } from "./store-users.js";
 
-const DEFAULT_DEADLINE_MS = 500;
 /** How long a store that is too slow is left alone, since a busy one needs the rest. */
 const LEFT_ALONE_MS = 5000;
 /**
@@ -109,9 +107,7 @@ export class StoreAccess {
     this.store = store;
     this.canFail = parts.canFail;
     this.users = StoreUsers.find(store);
-    const { deadline } = store;
-    this.deadlineMs =
-      deadline === undefined ? DEFAULT_DEADLINE_MS : durationMs(deadline, "The `deadline`");
+    this.deadlineMs = readDeadlineMs(store);
     this.#deadlines = new Deadlines(this.deadlineMs);
     this.#parts = parts;
   }

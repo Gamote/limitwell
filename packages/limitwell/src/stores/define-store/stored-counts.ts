@@ -24,36 +24,37 @@ export interface ChangedText {
 /** Answers an empty text where there is none. */
 export type ReadText = (key: string) => string;
 
-/** What is saved for one caller at one limit. */
+/** What is saved for one caller at one limit. Many calls may change it in one step, so none of them copies all of it. */
 class Row implements Counts {
   readonly key: string;
   readonly limit: StoreLimit;
   readonly wasThere: boolean;
-  stored: StoredCount;
+  readonly placeEnds: Map<string, number>;
+  /** By their name. */
+  readonly checks: Map<string, RememberedCheck>;
   isChanged = false;
+  #count: Count | undefined;
 
   constructor(key: string, limit: StoreLimit, wasThere: boolean, stored: StoredCount) {
     this.key = key;
     this.limit = limit;
     this.wasThere = wasThere;
-    this.stored = stored;
+    this.placeEnds = new Map(stored.placeEnds);
+    this.checks = new Map(stored.checks.map((check) => [checkName(check), check]));
+    this.#count = stored.count;
   }
 
   get(): Count | undefined {
-    return this.stored.count;
+    return this.#count;
   }
 
   put(_key: string, count: Count): void {
-    this.change({ count });
+    this.#count = count;
+    this.isChanged = true;
   }
 
   /** Nothing, since the database deletes by itself what is over. */
   forgetOver(): void {}
-
-  change(change: Partial<StoredCount>): void {
-    this.stored = { ...this.stored, ...change };
-    this.isChanged = true;
-  }
 }
 
 /** Goes up when a text says something else, so that old and new processes never read each other's counts. */
@@ -70,8 +71,12 @@ interface NumberedCall {
 }
 
 /** Under which the answer of a call is kept that the limiter sends again when it was late. */
-export function answerKey({ process, number }: NumberedCall): string {
-  return textKey(`call:${process}.${number}`);
+export function answerKey(call: NumberedCall): string {
+  return textKey(`call:${checkName(call)}`);
+}
+
+function checkName({ process, number }: NumberedCall): string {
+  return `${process}.${number}`;
 }
 
 /**
@@ -119,29 +124,25 @@ export class StoredCounts {
 
   /** Lets a place that is open last until then. */
   keepPlaceUntil(limit: StoreLimit, place: string, end: number): void {
-    const { count, placeEnds } = this.find(limit).stored;
+    const row = this.find(limit);
+    const count = row.get();
     if (!count?.extras?.places?.has(place)) return;
+    row.placeEnds.set(place, end);
     // After the clock went back, or whoever comes next would turn the ends of the places back once more.
-    this.find(limit).change({
-      count: count.at > this.#now ? countNow(count, limit, this.#now) : count,
-      placeEnds: new Map(placeEnds).set(place, end),
-    });
+    row.put(row.key, count.at > this.#now ? countNow(count, limit, this.#now) : count);
   }
 
   /** What this check was answered here when it was admitted, if the count remembers it. */
-  findMark(limit: StoreLimit, { process, number }: StoreCheck): string | undefined {
-    const { checks } = this.find(limit).stored;
-    return checks.find((known) => known.number === number && known.process === process)?.mark;
+  findMark(limit: StoreLimit, check: StoreCheck): string | undefined {
+    return this.find(limit).checks.get(checkName(check))?.mark;
   }
 
   /** Remembers a check that was admitted, with an empty mark where it wasn't charged. */
-  remember(limit: StoreLimit, { process, number }: StoreCheck, mark: string): void {
-    const { count, checks } = this.find(limit).stored;
-    const others = checks.filter((known) => known.number !== number || known.process !== process);
-    this.find(limit).change({
-      count: count ?? emptyCount(limit, this.#now),
-      checks: [...others, { process, number, at: this.#now, mark }],
-    });
+  remember(limit: StoreLimit, check: StoreCheck, mark: string): void {
+    const { process, number } = check;
+    const row = this.find(limit);
+    row.checks.set(checkName(check), { process, number, at: this.#now, mark });
+    row.put(row.key, row.get() ?? emptyCount(limit, this.#now));
   }
 
   changes(): ChangedText[] {
@@ -153,12 +154,14 @@ export class StoredCounts {
     return [...counts, ...this.#answers.values()];
   }
 
-  #write({ key, stored, limit }: Row): ChangedText {
-    const checks = stored.checks.filter(
+  #write(row: Row): ChangedText {
+    const { key, limit, placeEnds } = row;
+    const checks = [...row.checks.values()].filter(
       (check) => check.at + REMEMBER_CALLS_MS > this.#now && this.#mayArrive(check),
     );
-    const left = { ...stored, checks };
-    const until = Math.ceil(neededUntil(left, limit));
+    const left = { count: row.get(), placeEnds, checks };
+    // More than a caller can ever use may be charged afterwards, and no database keeps such a time.
+    const until = Math.min(Math.ceil(neededUntil(left, limit)), Number.MAX_SAFE_INTEGER);
     return until > this.#now
       ? { key, value: writeCount(left), until }
       : { key, value: "", until: 0 };
