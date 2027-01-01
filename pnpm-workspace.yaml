@@ -10,10 +10,10 @@ catalog:
   "@hono/node-server": ^2.2.0
   "@koa/bodyparser": ^6.1.0
   "@koa/router": ^16.0.0
-  "@nestjs/common": ^12.7.6
-  "@nestjs/core": ^12.7.6
-  "@nestjs/platform-express": ^12.7.6
-  "@nestjs/platform-fastify": ^12.7.6
+  "@nestjs/common": ^12.8.0
+  "@nestjs/core": ^12.8.0
+  "@nestjs/platform-express": ^12.8.0
+  "@nestjs/platform-fastify": ^12.8.0
   "@prometheus-io/client": ^0.16.1
   "@types/express": ^5.0.6
   # For apps that stay on Express 4, only for the tests of our types.
@@ -23,12 +23,12 @@ catalog:
   "@types/pg": ^8.23.1
   "@types/ws": ^8.18.2
   better-auth: ^1.7.32
-  bullmq: ^6.9.3
+  bullmq: ^6.9.7
   express: ^5.3.0
   # Express 4 is supported until the end of 2027. Only for the tests of our package, which run with both.
   express-4: npm:express@^4.22.3
   fastify: ^5.12.10
-  graphql: ^17.1.0
+  graphql: ^17.2.0
   graphql-query-complexity: ^2.0.0
   hono: ^5.0.6
   # Most apps are on Hono 4. Only for the tests of our package, which run with both.
